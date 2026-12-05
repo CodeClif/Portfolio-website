@@ -118,3 +118,31 @@ assert not re.search(r"\.(woff|ttf|eot)'", s)
 for pattern in ('fonts/*.eot', 'fonts/*.woff', 'fonts/*.ttf', '*/README.md'):
     for f in static.glob(pattern):
         f.unlink()
+
+# a tappable link while a social point is open (the diamond alone was easy to miss on a phone)
+shutil.copy(overlay / 'linkPill.js', src / 'Game/linkPill.js')
+sub(social, "import { Area } from './Area.js'", "import { Area } from './Area.js'\nimport { linkPill } from '../../linkPill.js'")
+p = src / social
+s = p.read_text()
+start, end = s.index("                () =>\n                {\n                    this.game.inputs.interactiveButtons.addItems"), s.index("            i++")
+s = s[:start] + """                () => { if(link.url) linkPill.show(link.name, link.url) },
+                () => { linkPill.hide(link.url) },
+                () => { linkPill.hide(link.url) }
+            )
+            
+""" + s[end:]
+p.write_text(s)
+
+# headlights at night
+shutil.copy(overlay / 'headlights.js', src / 'Game/Headlights.js')
+sub('Game/Game.js', "import ", "import { Headlights } from './Headlights.js'\nimport ")
+sub('Game/Game.js', "this.garage = new Garage()\n", "this.garage = new Garage()\n        this.headlights = new Headlights()\n")
+
+# the map button sits bottom left, under the thumb
+p = src / 'index.html'
+p.write_text(p.read_text().replace('</head>', '''    <style>
+        body .map-trigger { right: auto; left: 0; top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+        html.input-filter-menu body .map-trigger .button-inner, html.input-filter-modal body .map-trigger .button-inner,
+        html.input-filter-intro body .map-trigger .button-inner, html.input-filter-cinematic body .map-trigger .button-inner { transform: translateX(-100%); }
+    </style>
+</head>''', 1))
