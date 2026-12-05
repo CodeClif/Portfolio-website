@@ -8,6 +8,7 @@
 // Now and then a goat wanders through, grazing, and birds fly over.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createOwls } from './grass-owls.js';
 
 const TRAIL = 14; // recent touch points the grass remembers
 const TOUCH_RADIUS = 1.7;
@@ -931,7 +932,7 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
     goat.visible = false;
     scene.add(goat);
   }
-  const goatState = { active: false, next: 20 + Math.random() * 25, x: 0, z: 0, dir: 1, grazeUntil: 0, nextGraze: 0, hop: -9, step: 0 };
+  const goatState = { active: false, next: 8 + Math.random() * 8, x: 0, z: 0, dir: 1, grazeUntil: 0, nextGraze: 0, hop: -9, step: 0 };
   const goatHeadWorld = new THREE.Vector3();
 
   // ---- birds that fly over now and then
@@ -969,6 +970,9 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
   birds.frustumCulled = false;
   scene.add(birds);
   const birdState = { active: false, next: 12 + Math.random() * 20, start: 0, y: 22, z: -70, dir: 1 };
+
+  // ---- owls by night
+  const night = createOwls(scene);
 
   // ---- pointer
   const aim = (event) => {
@@ -1027,6 +1031,12 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
       spawnSparks(clover.position, 36, 1, 0.5);
       onEvent?.('clover');
       return;
+    }
+    for (const owl of night.owls) {
+      if (owl.sprite.visible && away(owl.sprite.position) < 34 * reach) {
+        onEvent?.('owl', owl.name);
+        return;
+      }
     }
     if (state.night < 0.5) {
       for (const b of butterflies) {
@@ -1277,12 +1287,12 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
     // flowers cut down come back after a while, like the grass
     while (mown.length && t - mown[0][1] > 90) restoreFlower(mown.shift()[0]);
 
-    // the goat: wanders in by day, grazes, nibbles the grass, and leaves
-    if (!goatState.active && t > goatState.next && state.night < 0.5) {
+    // the goat: wanders in day or night, grazes, nibbles the grass, and leaves
+    if (!goatState.active && t > goatState.next) {
       goatState.active = true;
       goatState.dir = Math.random() < 0.5 ? 1 : -1;
       // along the lower slope, where it stands out against the hill rather than hiding in tall grass
-      goatState.x = -13 * goatState.dir;
+      goatState.x = -7 * goatState.dir; // just off a phone screen, so the wait is short
       goatState.z = -4 - Math.random() * 4;
       goatState.nextGraze = t + 4 + Math.random() * 5;
       goat.visible = true;
@@ -1298,6 +1308,8 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
       const hop = Math.max(0, Math.sin(Math.min(1, (t - goatState.hop) / 0.45) * Math.PI)) * 0.35;
       goat.position.set(goatState.x, height(goatState.x, goatState.z) + hop + (grazing ? 0 : Math.abs(Math.sin(goatState.step)) * 0.03), goatState.z);
       goat.rotation.y = goatState.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      // moonlight on its coat, so it does not vanish into the dark hill
+      goat.traverse((part) => part.material?.emissive?.setScalar(0.16 * state.night));
       goatLegs.forEach((leg, i) => { leg.rotation.x = grazing ? 0 : Math.sin(goatState.step + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.45; });
       goatHead.rotation.x += ((grazing ? 0.9 : 0) - goatHead.rotation.x) * Math.min(1, dt * 4);
       if (grazing && goatHead.rotation.x > 0.7) {
@@ -1311,6 +1323,8 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
         goatState.next = t + 60 + Math.random() * 60;
       }
     }
+
+    night.update(t, reduceMotion ? dt * 0.4 : dt, state.night);
 
     // birds cross the sky in a loose V
     birdUniforms.uDay.value = day;

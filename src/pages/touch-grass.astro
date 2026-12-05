@@ -114,7 +114,7 @@ const base = import.meta.env.BASE_URL;
 
           <section>
             <h2>How to play</h2>
-            <p class="grass-tile grass-how">Turn your sound on, then run your hand through the grass to earn grass points. Touch grass for 30 seconds to earn a cutlass and clear the field; it grows back slowly, or fast if you make it rain. A four-leaf clover is hiding low in the grass near you: sweep around until it glints, then tap it. Tap flowers, butterflies, the tree, and the goat if it wanders by. On a phone, tilt to lean the grass. The wind follows Accra’s, from <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
+            <p class="grass-tile grass-how">Turn your sound on, then run your hand through the grass to earn grass points. Touch grass for 30 seconds to earn a cutlass and clear the field; it grows back slowly, or fast if you make it rain. A four-leaf clover is hiding low in the grass near you: sweep around until it glints, then tap it. Tap flowers, butterflies, the tree, and the goat if it wanders by. At night, tap an owl to learn its name. On a phone, tilt to lean the grass. The wind follows Accra’s, from <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
           </section>
         </div>
       </div>
@@ -509,6 +509,8 @@ const base = import.meta.env.BASE_URL;
     } else if (kind === 'rain') {
       if (detail) { stats.rains += 1; stats.points += POINTS.rain; toast('🌧️ Rain! The grass is growing back'); }
       else toast('🌧️ A shower rolls in');
+    } else if (kind === 'owl') {
+      toast(`🦉 ${detail}`);
     } else if (kind === 'goat') {
       stats.goats += 1; stats.points += POINTS.goat;
       toast('🐐 Meeeh! The goat says hi');
@@ -625,11 +627,12 @@ const base = import.meta.env.BASE_URL;
   } else {
     select(initial, true);
     modeButtons.forEach((b) => b.addEventListener('click', () => select(b.dataset.mode)));
-    watchTilt(canvas, grass.setTilt);
+    watchTilt(canvas, grass.setTilt, (allowed) => toast(allowed ? '📱 Tilt your phone' : 'Motion access is off, so tilt won’t work'));
     readAccraWind().then((kmh) => {
       if (kmh == null) return;
       grass.setWind(windStrength(kmh));
-      toast(`🌬️ Accra wind: ${Math.round(kmh)} km/h`);
+      // stays on screen until the first touch turns this pill into the timer
+      if (lastTouch < 0) hint.textContent = `🌬️ Accra wind ${Math.round(kmh)} km/h · touch the grass`;
     });
   }
   changed();

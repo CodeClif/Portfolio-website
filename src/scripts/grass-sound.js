@@ -220,6 +220,9 @@ export function createFeedback() {
       } else if (kind === 'rain') {
         if (sound) shower();
         buzz([10, 60, 10]);
+      } else if (kind === 'owl') {
+        if (sound) { tone(390, now, { gain: 0.09, decay: 0.28, attack: 0.05, slideTo: 340 }); tone(360, now + 0.42, { gain: 0.11, decay: 0.55, attack: 0.07, slideTo: 300 }); }
+        buzz(15);
       } else if (kind === 'goat') {
         if (sound) bleat(0.13, 0);
         buzz([12, 30, 12]);

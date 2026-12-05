@@ -1,8 +1,8 @@
 // Two things from the real world move the grass: how you hold your phone,
 // and how windy it is in Accra right now.
 const FORECAST = 'https://api.open-meteo.com/v1/forecast?latitude=5.6037&longitude=-0.187&current=wind_speed_10m';
-const MAX_LEAN = 0.5;
-const FULL_TILT_DEGREES = 30;
+const MAX_LEAN = 0.85;
+const FULL_TILT_DEGREES = 25;
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
@@ -18,11 +18,11 @@ export async function readAccraWind() {
   }
 }
 
-export const windStrength = (kmh) => clamp(0.4 + kmh / 15, 0.4, 2.4);
+export const windStrength = (kmh) => clamp(0.8 + kmh / 8, 0.8, 3.2);
 
 // Calls onTilt with -MAX_LEAN..MAX_LEAN as the phone tips left or right.
 // iPhones only allow this after the visitor taps and says yes.
-export function watchTilt(target, onTilt) {
+export function watchTilt(target, onTilt, onAnswer) {
   const Orientation = window.DeviceOrientationEvent;
   if (!Orientation || !matchMedia('(pointer: coarse)').matches) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -38,6 +38,9 @@ export function watchTilt(target, onTilt) {
 
   if (typeof Orientation.requestPermission !== 'function') return listen();
   target.addEventListener('click', () => {
-    Orientation.requestPermission().then((answer) => { if (answer === 'granted') listen(); }).catch(() => {});
+    Orientation.requestPermission().then((answer) => {
+      if (answer === 'granted') listen();
+      onAnswer?.(answer === 'granted');
+    }).catch(() => onAnswer?.(false));
   }, { once: true });
 }
