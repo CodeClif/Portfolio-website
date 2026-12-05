@@ -5,6 +5,8 @@ import { loadModels } from './models.js';
 import { createSound } from './sound.js';
 import { buildScenery } from './scenery.js';
 import { CARS, buildCar } from './cars.js';
+import { buildExtras } from './extras.js';
+import { createMap } from './map.js';
 import { places } from '../../data/drive-places.js';
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +54,7 @@ export function startDrive() {
   const town = buildTown(scene);
   const weak = (navigator.hardwareConcurrency || 4) < 4 || navigator.connection?.saveData;
   buildScenery(scene, town, weak);
+  buildExtras(scene, town, sea);
   renderer.shadowMap.needsUpdate = true;
 
   // ---- the taxi: a stand-in until the real one arrives ----
@@ -73,7 +76,7 @@ export function startDrive() {
     const next = spec.id === 'taxi' ? { body: taxi?.taxi || stand, wheels: taxi?.wheels || [], floats: false } : buildCar(spec.id);
     next.body.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     tilt.clear(); tilt.add(next.body);
-    wheels = next.wheels; floats = next.floats;
+    wheels = next.wheels; floats = car.floats = next.floats;
     try { localStorage.setItem('clif-drive-car', chosen); } catch { /* private mode */ }
     showGarage();
   }
@@ -182,6 +185,18 @@ export function startDrive() {
   // stop the browser selecting or magnifying the page while a finger drags
   for (const type of ['touchstart', 'touchmove']) canvas.addEventListener(type, (e) => e.preventDefault(), { passive: false });
   for (const type of ['selectstart', 'contextmenu', 'dblclick']) root.addEventListener(type, (e) => e.preventDefault());
+
+  // ---- map ----
+  $('all').open = false;
+  const drawMap = createMap($('map'), found, (p) => {
+    Object.assign(car, { x: p.ring[0], z: p.ring[1], y: 0, vx: 0, vz: 0, vy: 0 });
+    safe = [car.x, car.z]; sunk = 0; ramp = null;
+    lookAt.set(car.x, 0, car.z);
+    list.hidden = true; count.setAttribute('aria-expanded', 'false');
+    begin();
+  });
+  $('map').removeAttribute('hidden');
+  count.addEventListener('click', () => drawMap(car));
 
   // ---- stops ----
   const card = $('card');
