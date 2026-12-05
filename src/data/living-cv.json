@@ -25,6 +25,8 @@
       "status": "Live",
       "summary": "Built a map-first fuel-price discovery platform for Ghana with crowdsourced price reports, station discovery and location-aware submissions across web and Android.",
       "technologies": [
+        "TypeScript",
+        "React",
         "MapLibre GL JS",
         "Supabase",
         "PostgreSQL",
@@ -59,9 +61,10 @@
       "status": "In testing",
       "summary": "Developing a geospatial reporting platform for under-resourced schools with community submissions, reviewer workflows and approved public records.",
       "technologies": [
-        "Geospatial systems",
-        "Community submissions",
-        "Moderation"
+        "TypeScript",
+        "React",
+        "MapLibre GL JS",
+        "Vite"
       ],
       "decisions": [
         {
@@ -85,9 +88,9 @@
       "status": "In testing",
       "summary": "Developing a browser-based wedding media collection app with guest uploads and shared photo and video galleries.",
       "technologies": [
-        "Web applications",
-        "Media uploads",
-        "Responsive UI"
+        "JavaScript",
+        "Node.js",
+        "Cloudflare Workers"
       ],
       "decisions": [
         {
@@ -102,6 +105,38 @@
       "highlights": [
         "Implemented a browser-based guest contribution flow for shared photos and videos.",
         "Worked on image viewing, upload usability and chronological media organization."
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "label": "Languages & web",
+      "items": [
+        "TypeScript",
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "React",
+        "Astro"
+      ]
+    },
+    {
+      "label": "Data & geospatial",
+      "items": [
+        "PostgreSQL",
+        "PostGIS",
+        "Supabase",
+        "MapLibre GL JS"
+      ]
+    },
+    {
+      "label": "Delivery & testing",
+      "items": [
+        "Vite",
+        "Playwright",
+        "GitHub Actions",
+        "Cloudflare Workers",
+        "Android"
       ]
     }
   ]
