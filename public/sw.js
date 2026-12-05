@@ -67,6 +67,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   // audio is streamed in pieces, and other sites look after themselves
   if (request.method !== 'GET' || url.origin !== home.origin || !url.pathname.startsWith(home.pathname) || request.headers.has('range')) return;
+  // the 3D world keeps its own copy; an old saved page there would point at files that are gone
+  if (url.pathname.startsWith(`${home.pathname}world/`)) return;
 
   if (request.mode === 'navigate') {
     const page = url.origin + url.pathname;
