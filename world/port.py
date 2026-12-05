@@ -25,7 +25,7 @@ sub(areas, "if(child.name.startsWith(name))\n                    this[name] = ne
     "if(child.name.startsWith(name))\n                {\n                    personalize(child)\n                    this[name] = new AreaClass(child)\n                }")
 
 social = 'Game/World/Areas/SocialArea.js'
-sub(social, "        this.setFans()\n        this.setOnlyFans()\n        this.setStatue()", "        this.statue = {}\n        this.fans = { visibleCount: 0, instancedGroup: {} }")
+sub(social, "        this.setFans()\n        this.setOnlyFans()\n        this.setStatue()", "        this.statue = { down: true }\n        this.fans = { visibleCount: 0, instancedGroup: {}, objects: [] }")
 sub(social, "const angle = i * Math.PI / (socialData.length - 1)", "const angle = link.slot * Math.PI / 7")
 
 projects = 'Game/World/Areas/ProjectsArea.js'
