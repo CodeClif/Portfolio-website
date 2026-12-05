@@ -1,0 +1,95 @@
+{
+  "name": "Clif Code",
+  "role": "Software Engineer & Product Builder",
+  "location": "Accra, Ghana",
+  "intro": "I build software for everyday problems, with an emphasis on reliable interfaces, geospatial systems and digital infrastructure.",
+  "about": [
+    "I’m a Ghana-based software builder interested in the intersection of engineering, design and public infrastructure.",
+    "My work focuses on making useful products accessible under real-world conditions, including unreliable mobile networks and lower-end devices."
+  ],
+  "socials": [
+    {
+      "label": "GitHub",
+      "url": "https://github.com/CodeClif"
+    },
+    {
+      "label": "X / Twitter",
+      "url": "https://x.com/clifcode"
+    }
+  ],
+  "projects": [
+    {
+      "id": "pumply",
+      "title": "Pumply",
+      "role": "Founder · Product & Engineering",
+      "status": "Live",
+      "summary": "A fuel-price discovery platform for Ghana, combining crowdsourced station data, location-aware reporting and a map-first experience.",
+      "technologies": [
+        "MapLibre GL JS",
+        "Supabase",
+        "PostgreSQL",
+        "PostGIS",
+        "Android"
+      ],
+      "url": "https://app.pumply.co",
+      "decisions": [
+        {
+          "title": "Spatial data integrity",
+          "detail": "PostGIS supports proximity checks and duplicate detection for location-based submissions."
+        },
+        {
+          "title": "Map-first interface",
+          "detail": "MapLibre supports a flexible map renderer for station discovery."
+        },
+        {
+          "title": "Network resilience",
+          "detail": "Offline functionality and cached data are important for drivers on inconsistent connections."
+        }
+      ]
+    },
+    {
+      "id": "sbtrees",
+      "title": "Schools Beyond Trees",
+      "role": "Product & Engineering",
+      "status": "In testing",
+      "summary": "A community-driven platform for mapping under-resourced schools, collecting reports and supporting review of submissions.",
+      "technologies": [
+        "Geospatial systems",
+        "Community submissions",
+        "Moderation"
+      ],
+      "decisions": [
+        {
+          "title": "Community reporting",
+          "detail": "Separate submitted reports from approved public records to support moderation and data quality."
+        },
+        {
+          "title": "Mobile-first mapping",
+          "detail": "Prioritize the map and lightweight access on mobile connections."
+        }
+      ]
+    },
+    {
+      "id": "wedding-inbox",
+      "title": "Wedding Inbox",
+      "role": "Product & Engineering",
+      "status": "In testing",
+      "summary": "A shared photo and video collection experience that lets wedding guests contribute media through a browser.",
+      "technologies": [
+        "Web applications",
+        "Media uploads",
+        "Responsive UI"
+      ],
+      "decisions": [
+        {
+          "title": "Low-friction contribution",
+          "detail": "Keep the guest upload flow simple and avoid requiring unnecessary information."
+        },
+        {
+          "title": "Media organization",
+          "detail": "Support chronological organization of shared memories."
+        }
+      ]
+    }
+  ]
+}
