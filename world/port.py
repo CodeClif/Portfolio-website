@@ -91,3 +91,8 @@ p = src / 'Game/Map.js'
 s, n = re.subn(r"\n\s*\{ name: '(Career|Lab|Time Machine)',.*", '', p.read_text())
 assert n == 3
 p.write_text(s)
+
+# a second car, unlocked by playing
+shutil.copy(overlay / 'garage.js', src / 'Game/Garage.js')
+sub('Game/Game.js', "import ", "import { Garage } from './Garage.js'\nimport ")
+sub('Game/Game.js', "this.overlay = new Overlay()\n", "this.overlay = new Overlay()\n        this.garage = new Garage()\n")
