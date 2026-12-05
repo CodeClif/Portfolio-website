@@ -96,3 +96,7 @@ p.write_text(s)
 shutil.copy(overlay / 'garage.js', src / 'Game/Garage.js')
 sub('Game/Game.js', "import ", "import { Garage } from './Garage.js'\nimport ")
 sub('Game/Game.js', "this.overlay = new Overlay()\n", "this.overlay = new Overlay()\n        this.garage = new Garage()\n")
+
+# keep the world on the phone after the first visit
+shutil.copy(overlay / 'offline.js', src / 'offline.js')
+sub('index.js', "import ", "import './offline.js'\nimport ")

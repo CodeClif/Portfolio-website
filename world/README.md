@@ -5,6 +5,6 @@ The licence is kept in `LICENSE-folio-2025.md` and served at `/world/LICENSE.txt
 
 `public/world/` is the built result. To rebuild: copy the upstream commit named in `UPSTREAM`,
 run `python3 -I port.py <copy> overlay`, then `npm ci --ignore-scripts && npm run build` in the copy,
-and copy its `dist/` to `public/world/`.
+then `python3 -I stamp.py <copy>/dist overlay` and copy `dist/` to `public/world/`.
 
 Left out: sound recordings, analytics, server features, and the author's career, lab and time machine areas.
