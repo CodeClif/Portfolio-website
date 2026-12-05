@@ -1,0 +1,166 @@
+{
+  "name": "Clifford James",
+  "role": "Software Engineer · Geospatial & Web Applications",
+  "location": "Accra, Ghana",
+  "intro": "I build geospatial applications, reliable web interfaces and data systems for everyday problems in Ghana.",
+  "about": [
+    "Software engineer with a background in network engineering and a self-directed journey in software development since 2019.",
+    "Focused on building reliable web applications, geospatial systems and digital infrastructure, with particular attention to accessibility, performance and real-world usability."
+  ],
+  "socials": [
+    {
+      "label": "GitHub",
+      "url": "https://github.com/CodeClif"
+    },
+    {
+      "label": "X / Twitter",
+      "url": "https://x.com/clifcode"
+    }
+  ],
+  "projects": [
+    {
+      "id": "pumply",
+      "title": "Pumply",
+      "role": "Founder · Product & Engineering",
+      "status": "Live",
+      "summary": "Built a map-first fuel-price discovery platform for Ghana with crowdsourced price reports, station discovery and location-aware submissions across web and Android.",
+      "technologies": [
+        "TypeScript",
+        "React",
+        "MapLibre GL JS",
+        "Supabase",
+        "PostgreSQL",
+        "PostGIS",
+        "Android"
+      ],
+      "url": "https://app.pumply.co",
+      "decisions": [
+        {
+          "title": "PostGIS · spatial validation",
+          "detail": "Spatial queries support location-aware reporting and duplicate detection at the database layer rather than trusting the client alone."
+        },
+        {
+          "title": "MapLibre GL JS · rendering",
+          "detail": "A flexible map renderer supports station discovery and custom map interactions without requiring a proprietary renderer."
+        },
+        {
+          "title": "Offline resilience",
+          "detail": "Cache previously accessed data and map resources where possible to reduce dependence on continuous connectivity."
+        }
+      ],
+      "highlights": [
+        "Designed server-side proximity checks and duplicate detection for community-submitted station data.",
+        "Developed pricing-window carry-forward logic to retain available station prices when a new window starts.",
+        "Worked on offline map access and mobile performance for drivers on constrained networks."
+      ]
+    },
+    {
+      "id": "sbtrees",
+      "title": "Schools Beyond Trees",
+      "role": "Product & Engineering",
+      "status": "In testing",
+      "summary": "Developing a geospatial reporting platform for under-resourced schools with community submissions, reviewer workflows and approved public records.",
+      "technologies": [
+        "TypeScript",
+        "React",
+        "MapLibre GL JS",
+        "Vite"
+      ],
+      "decisions": [
+        {
+          "title": "Community reporting",
+          "detail": "Separate submitted reports from approved public records to support moderation and data quality."
+        },
+        {
+          "title": "Mobile-first mapping",
+          "detail": "Prioritize the map and lightweight access on mobile connections."
+        }
+      ],
+      "highlights": [
+        "Designed a submission and review workflow that separates unapproved reports from public map records.",
+        "Worked on GPS-assisted reporting, photo submissions and responsive map interactions."
+      ]
+    },
+    {
+      "id": "wedding-inbox",
+      "title": "Wedding Inbox",
+      "role": "Product & Engineering",
+      "status": "In testing",
+      "summary": "Developing a browser-based wedding media collection app with guest uploads and shared photo and video galleries.",
+      "technologies": [
+        "JavaScript",
+        "Node.js",
+        "Cloudflare Workers"
+      ],
+      "decisions": [
+        {
+          "title": "Low-friction contribution",
+          "detail": "Keep the guest upload flow simple and avoid requiring unnecessary information."
+        },
+        {
+          "title": "Media organization",
+          "detail": "Support chronological organization of shared memories."
+        }
+      ],
+      "highlights": [
+        "Implemented a browser-based guest contribution flow for shared photos and videos.",
+        "Worked on image viewing, upload usability and chronological media organization."
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "label": "Languages & web",
+      "items": [
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "TypeScript",
+        "Python",
+        "React",
+        "Astro"
+      ]
+    },
+    {
+      "label": "Data & geospatial",
+      "items": [
+        "PostgreSQL",
+        "PostGIS",
+        "Supabase",
+        "MapLibre GL JS"
+      ]
+    },
+    {
+      "label": "Delivery & testing",
+      "items": [
+        "Vite",
+        "Playwright",
+        "GitHub Actions",
+        "Cloudflare Workers",
+        "Android"
+      ]
+    }
+  ],
+  "brand": "Clif Code",
+  "employment": [
+    {
+      "organization": "69 Group",
+      "industry": "Property management",
+      "period": "Present"
+    }
+  ],
+  "education": [
+    {
+      "institution": "NIIT",
+      "program": "Network Engineering",
+      "period": "2017–2019",
+      "detail": ""
+    },
+    {
+      "institution": "Independent learning",
+      "program": "Software engineering",
+      "period": "2019–Present",
+      "detail": "Self-directed study and practical product development."
+    }
+  ]
+}
