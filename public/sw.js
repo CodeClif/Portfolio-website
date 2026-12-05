@@ -62,6 +62,14 @@ self.addEventListener('fetch', (event) => {
     const fresh = refresh(page);
     event.waitUntil(fresh.catch(() => {}));
     event.respondWith(caches.match(page).then((saved) => saved || fresh));
+  } else if (url.pathname.endsWith('/notes-index.json')) {
+    // the search text: saved copy first, refreshed behind it
+    const fresh = fetch(request, { cache: 'no-cache' }).then(async (response) => {
+      if (response.ok) await (await caches.open(PAGES)).put(request, response.clone());
+      return response;
+    });
+    event.waitUntil(fresh.catch(() => {}));
+    event.respondWith(caches.match(request).then((saved) => saved || fresh));
   } else if (url.pathname.includes('/_astro/') && !url.pathname.endsWith('.m4a')) {
     event.respondWith(file(request));
   }

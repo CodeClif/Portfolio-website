@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import AskNotes from '../components/AskNotes.astro';
 const base = import.meta.env.BASE_URL;
 const url = (path = '') => path ? `${base}${path.replace(/^\//, '').replace(/\/$/, '')}/` : base;
 const posts = import.meta.glob('./posts/*.mdx', { eager: true });
@@ -9,8 +10,13 @@ const published = Object.entries(posts).map(([path, mod]) => ({
 })).sort((a,b) => +new Date(b.date) - +new Date(a.date));
 ---
 <BaseLayout>
+  <AskNotes />
   <section class="latest">
     <h2>Latest</h2>
     {published.map((post) => <article class="post-row"><time>{new Intl.DateTimeFormat('en',{year:'numeric',month:'short',day:'2-digit',timeZone:'UTC'}).format(new Date(post.date)).replace(',','')}</time><a href={url(`posts/${post.slug}`)}>{post.title}</a></article>)}
   </section>
 </BaseLayout>
+
+<style is:global>
+  .latest[hidden] { display: none; }
+</style>

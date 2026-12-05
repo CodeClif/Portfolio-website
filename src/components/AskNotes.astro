@@ -1,0 +1,57 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<div class="ask" data-base={base}>
+  <input type="search" id="askInput" placeholder="Ask my notes…" aria-label="Ask my notes" autocomplete="off" enterkeyhint="search" />
+  <ul id="askAnswers" aria-live="polite"></ul>
+</div>
+
+<script>
+  import { buildSearch } from '../lib/note-search.js';
+
+  const base = (document.querySelector('.ask') as HTMLElement).dataset.base!;
+  const input = document.getElementById('askInput') as HTMLInputElement;
+  const list = document.getElementById('askAnswers')!;
+  const latest = document.querySelector('.latest') as HTMLElement;
+
+  // the index is only downloaded once someone reaches for the box
+  let search: Promise<ReturnType<typeof buildSearch>> | undefined;
+  const load = () => search ??= fetch(`${base}notes-index.json`)
+    .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+    .then(buildSearch)
+    .catch((error) => { search = undefined; throw error; });
+
+  const line = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
+
+  async function answer() {
+    const question = input.value.trim();
+    latest.hidden = question.length > 2;
+    if (question.length < 3) { list.replaceChildren(); return; }
+    let found;
+    try { found = (await load())(question); }
+    catch { list.replaceChildren(line('li', 'Couldn’t load the notes. Check your connection.')); return; }
+    if (question !== input.value.trim()) return;
+    list.replaceChildren(...(found.length ? found.map((f) => {
+      const item = document.createElement('li');
+      const link = line('a', f.heading ? `${f.title} · ${f.heading}` : f.title) as HTMLAnchorElement;
+      link.href = base + f.href;
+      item.append(line('p', `“${f.quote}”`), link);
+      return item;
+    }) : [line('li', 'I haven’t written about that yet.')]));
+  }
+
+  input.addEventListener('focus', () => load().catch(() => {}), { once: true });
+  input.addEventListener('input', answer);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  if (input.value) answer(); // coming back with the box still filled
+</script>
+
+<style is:global>
+  .ask { padding-top: 34px; }
+  .ask input { width: 100%; max-width: 720px; font: inherit; font-size: 1.05rem; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 8px 0; -webkit-appearance: none; }
+  .ask input:focus { outline: none; border-bottom-color: var(--link); }
+  .ask ul { list-style: none; margin: 0; padding: 0; max-width: 720px; }
+  .ask li { margin-top: 28px; }
+  .ask li p { margin: 0 0 6px; line-height: 1.6; color: var(--article); }
+  .ask li a { font-size: .92rem; font-weight: 650; }
+</style>
