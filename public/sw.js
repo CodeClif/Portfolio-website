@@ -27,7 +27,7 @@ async function refresh(url) {
 
 async function file(request) {
   const files = await caches.open(FILES);
-  const saved = await files.match(request);
+  const saved = await files.match(request, { ignoreVary: true });
   if (saved) return saved;
   const response = await fetch(request);
   if (response.status === 200) {
@@ -45,8 +45,19 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+// a page that plays offline hands over everything it loaded, and hears back when it is all saved
+async function keep(urls, page) {
+  for (const url of urls) if (url.startsWith(home.href)) await file(new Request(url));
+  await refresh(page).catch(async (error) => { if (!(await caches.match(page))) throw error; });
+}
+
 // the page asks for a link to be fetched as a finger lands on it
 self.addEventListener('message', (event) => {
+  if (event.data?.keep && event.data.page?.startsWith(home.href)) {
+    const port = event.ports[0];
+    event.waitUntil(keep(event.data.keep, event.data.page).then(() => port?.postMessage(true), () => port?.postMessage(false)));
+    return;
+  }
   const url = event.data?.prefetch;
   if (url?.startsWith(home.href)) event.waitUntil(caches.match(url).then((saved) => saved || refresh(url)).catch(() => {}));
 });
@@ -70,8 +81,8 @@ self.addEventListener('fetch', (event) => {
     });
     event.waitUntil(fresh.catch(() => {}));
     event.respondWith(caches.match(request).then((saved) => saved || fresh));
-  } else if (url.pathname.includes('/battle/') && url.pathname.endsWith('.glb')) {
-    // the 3D fighters: download once, then keep
+  } else if (/\/(battle|drive)\/[^/]+\.glb$/.test(url.pathname)) {
+    // the 3D models: download once, then keep
     event.respondWith(file(request));
   } else if (url.pathname.includes('/_astro/') && !url.pathname.endsWith('.m4a')) {
     event.respondWith(file(request));
