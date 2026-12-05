@@ -359,7 +359,7 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
 
   const touchPoints = Array.from({ length: TRAIL + 1 }, () => new THREE.Vector4(0, -999, 0, 0)); // the last one is the goat
   const grassUniforms = {
-    ...shared, uWind: { value: reduceMotion ? 0.4 : 1 },
+    ...shared, uWind: { value: reduceMotion ? 0.4 : 1 }, uTilt: { value: 0 },
     uTouch: { value: touchPoints }, uRadius: { value: TOUCH_RADIUS },
     uBase: { value: new THREE.Color() }, uTip: { value: new THREE.Color() }, uDry: { value: new THREE.Color() },
     uCloudShadow: { value: 0 }, uRain: { value: 0 }
@@ -370,7 +370,7 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
       attribute vec3 offset;
       attribute vec4 shape;
       attribute vec2 lawn;
-      uniform float uTime, uWind, uRadius, uRain;
+      uniform float uTime, uWind, uTilt, uRadius, uRain;
       uniform vec4 uTouch[${TRAIL + 1}];
       uniform vec3 uSunDir;
       varying float vH, vTint, vTouched, vDist, vFacing, vBack, vPatch, vShadow, vCut, vWet;
@@ -396,6 +396,7 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
         float r2 = fract(shape.w * 7.31);
         vec2 lean = vec2(cos(shape.x * 1.7), sin(shape.x * 1.7)) * (0.03 + 0.12 * r2);
         vec2 bend = lean + vec2(0.04 + 0.16 * gust + 0.04 * flutter, 0.05 * flutter) * uWind;
+        bend.x += uTilt * (0.85 + 0.15 * gust); // tipping the phone leans the field
 
         // the hand: push blades away from recent touch points, fading as they recover
         vec2 push = vec2(0.0);
@@ -1369,7 +1370,11 @@ export function startTouchGrass({ canvas, onTouch, onEvent }) {
   // Ask for rain; returns 0 if it starts, or the seconds until it can.
   const rain = () => startRain(true);
 
-  return { setMode, whereIsClover, setTool, rain };
+  // 1 is the usual breeze; reduced motion keeps its calm setting
+  const setWind = (strength) => { if (!reduceMotion) grassUniforms.uWind.value = strength; };
+  const setTilt = (amount) => { if (!reduceMotion) grassUniforms.uTilt.value = amount; };
+
+  return { setMode, whereIsClover, setTool, rain, setWind, setTilt };
 }
 
 // Small deterministic random so the field looks the same on every visit.
