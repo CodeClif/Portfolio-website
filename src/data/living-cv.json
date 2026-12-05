@@ -1,11 +1,11 @@
 {
   "name": "Clif Code",
-  "role": "Software Engineer & Product Builder",
+  "role": "Software Engineer · Geospatial & Web Applications",
   "location": "Accra, Ghana",
-  "intro": "I build software for everyday problems, with an emphasis on reliable interfaces, geospatial systems and digital infrastructure.",
+  "intro": "I design and build map-based applications, reliable web interfaces and data systems for real-world problems in Ghana.",
   "about": [
-    "I’m a Ghana-based software builder interested in the intersection of engineering, design and public infrastructure.",
-    "My work focuses on making useful products accessible under real-world conditions, including unreliable mobile networks and lower-end devices."
+    "I work across product design, frontend development and backend systems, with a focus on geospatial applications and public-interest technology.",
+    "My engineering priorities are data integrity, accessibility, mobile performance and reliable access on constrained networks."
   ],
   "socials": [
     {
@@ -23,7 +23,7 @@
       "title": "Pumply",
       "role": "Founder · Product & Engineering",
       "status": "Live",
-      "summary": "A fuel-price discovery platform for Ghana, combining crowdsourced station data, location-aware reporting and a map-first experience.",
+      "summary": "Built a map-first fuel-price discovery platform for Ghana with crowdsourced price reports, station discovery and location-aware submissions across web and Android.",
       "technologies": [
         "MapLibre GL JS",
         "Supabase",
@@ -34,17 +34,22 @@
       "url": "https://app.pumply.co",
       "decisions": [
         {
-          "title": "Spatial data integrity",
-          "detail": "PostGIS supports proximity checks and duplicate detection for location-based submissions."
+          "title": "PostGIS · spatial validation",
+          "detail": "Spatial queries support location-aware reporting and duplicate detection at the database layer rather than trusting the client alone."
         },
         {
-          "title": "Map-first interface",
-          "detail": "MapLibre supports a flexible map renderer for station discovery."
+          "title": "MapLibre GL JS · rendering",
+          "detail": "A flexible map renderer supports station discovery and custom map interactions without requiring a proprietary renderer."
         },
         {
-          "title": "Network resilience",
-          "detail": "Offline functionality and cached data are important for drivers on inconsistent connections."
+          "title": "Offline resilience",
+          "detail": "Cache previously accessed data and map resources where possible to reduce dependence on continuous connectivity."
         }
+      ],
+      "highlights": [
+        "Designed server-side proximity checks and duplicate detection for community-submitted station data.",
+        "Developed pricing-window carry-forward logic to retain available station prices when a new window starts.",
+        "Worked on offline map access and mobile performance for drivers on constrained networks."
       ]
     },
     {
@@ -52,7 +57,7 @@
       "title": "Schools Beyond Trees",
       "role": "Product & Engineering",
       "status": "In testing",
-      "summary": "A community-driven platform for mapping under-resourced schools, collecting reports and supporting review of submissions.",
+      "summary": "Developing a geospatial reporting platform for under-resourced schools with community submissions, reviewer workflows and approved public records.",
       "technologies": [
         "Geospatial systems",
         "Community submissions",
@@ -67,6 +72,10 @@
           "title": "Mobile-first mapping",
           "detail": "Prioritize the map and lightweight access on mobile connections."
         }
+      ],
+      "highlights": [
+        "Designed a submission and review workflow that separates unapproved reports from public map records.",
+        "Worked on GPS-assisted reporting, photo submissions and responsive map interactions."
       ]
     },
     {
@@ -74,7 +83,7 @@
       "title": "Wedding Inbox",
       "role": "Product & Engineering",
       "status": "In testing",
-      "summary": "A shared photo and video collection experience that lets wedding guests contribute media through a browser.",
+      "summary": "Developing a browser-based wedding media collection app with guest uploads and shared photo and video galleries.",
       "technologies": [
         "Web applications",
         "Media uploads",
@@ -89,6 +98,10 @@
           "title": "Media organization",
           "detail": "Support chronological organization of shared memories."
         }
+      ],
+      "highlights": [
+        "Implemented a browser-based guest contribution flow for shared photos and videos.",
+        "Worked on image viewing, upload usability and chronological media organization."
       ]
     }
   ]
