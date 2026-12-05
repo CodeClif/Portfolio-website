@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+import { noteSections } from '../src/lib/note-text.js';
+import { clothSpec, stripSvg } from '../src/lib/kente.js';
 
 const root = process.cwd();
 const postsDir = path.join(root, 'src/pages/posts');
@@ -69,7 +71,7 @@ const MARK_HEIGHT = 486;
 // [max title length, font size, max characters per line] keeps titles clear of the brush mark.
 const TEXT_WIDTH_CHARS = { title: [[24, 76, 19], [48, 64, 23], [Infinity, 56, 26]], description: 48 };
 
-function cardSvg({ title, description = '', meta = '' }) {
+function cardSvg({ title, description = '', meta = '', cloth }) {
   const [, fontSize, maxChars] = TEXT_WIDTH_CHARS.title.find(([limit]) => title.length <= limit);
   const titleLines = wrapWords(title, maxChars, 3, false);
   const titleLineHeight = Math.round(fontSize * 1.12);
@@ -83,6 +85,7 @@ function cardSvg({ title, description = '', meta = '' }) {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
     <rect width="1200" height="630" fill="#ffffff"/>
+    ${cloth ? stripSvg(cloth, { flat: true, attrs: 'width="1200" height="40"' }) : ''}
     ${meta ? text(72, 104, 24, 700, '#2563a6', meta, 'letter-spacing="1"') : ''}
     ${titleLines.map((line, i) => text(72, titleTop + i * titleLineHeight, fontSize, 700, '#111111', line.replaceAll(GLUE, ' '))).join('')}
     ${descriptionLines.map((line, i) => text(72, descriptionTop + i * 40, 28, 400, '#555555', line)).join('')}
@@ -141,7 +144,7 @@ for (const file of files) {
 
   await renderPng(
     `${slug}.png`,
-    cardSvg({ title: glueShortTail(title), description, meta })
+    cardSvg({ title: glueShortTail(title), description, meta, cloth: clothSpec(title, noteSections(source)) })
   );
 }
 
