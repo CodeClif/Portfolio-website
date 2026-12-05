@@ -1,6 +1,6 @@
 // Keeps the world on the phone, so later visits open fast and work offline.
 // VERSION changes with every build, and the old copy is thrown away.
-const VERSION = 'clif-world-ca6c9354fc';
+const VERSION = 'clif-world-97f7807a24';
 const home = new URL(self.registration.scope);
 const mine = (url) => url.startsWith(home.href);
 
