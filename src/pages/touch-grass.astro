@@ -114,7 +114,7 @@ const base = import.meta.env.BASE_URL;
 
           <section>
             <h2>How to play</h2>
-            <p class="grass-tile grass-how">Turn your sound on, then run your hand through the grass to earn grass points. Touch grass for 30 seconds to earn a cutlass and clear the field; it grows back slowly, or fast if you make it rain. A four-leaf clover is hiding low in the grass near you: sweep around until it glints, then tap it. Tap flowers, butterflies, the tree, and the goat if it wanders by.</p>
+            <p class="grass-tile grass-how">Turn your sound on, then run your hand through the grass to earn grass points. Touch grass for 30 seconds to earn a cutlass and clear the field; it grows back slowly, or fast if you make it rain. A four-leaf clover is hiding low in the grass near you: sweep around until it glints, then tap it. Tap flowers, butterflies, the tree, and the goat if it wanders by. On a phone, tilt to lean the grass. The wind follows Accra’s, from <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
           </section>
         </div>
       </div>
@@ -360,6 +360,7 @@ const base = import.meta.env.BASE_URL;
 <script>
   import { startTouchGrass } from '../scripts/touch-grass.js';
   import { createFeedback } from '../scripts/grass-sound.js';
+  import { readAccraWind, windStrength, watchTilt } from '../scripts/grass-wind.js';
   import {
     SHARED, POINTS, BADGES, CUT_BUNDLE, CUTLASS_AFTER_MS, cutTodayKey, bumpShared, readShared, levelFor,
     loadStats, saveStats, recordVisit, newBadges, formatTime, formatCount
@@ -624,6 +625,12 @@ const base = import.meta.env.BASE_URL;
   } else {
     select(initial, true);
     modeButtons.forEach((b) => b.addEventListener('click', () => select(b.dataset.mode)));
+    watchTilt(canvas, grass.setTilt);
+    readAccraWind().then((kmh) => {
+      if (kmh == null) return;
+      grass.setWind(windStrength(kmh));
+      toast(`🌬️ Accra wind: ${Math.round(kmh)} km/h`);
+    });
   }
   changed();
   saveStats(stats);
