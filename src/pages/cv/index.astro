@@ -1,6 +1,13 @@
 ---
 import cv from '../../data/living-cv.json';
-import CvProjectArt from '../../components/CvProjectArt.astro';
+import pumply from '../../assets/cv/pumply.webp';
+import sbtrees from '../../assets/cv/sbtrees.webp';
+import wedding from '../../assets/cv/wedding-inbox.webp';
+const previews = {
+  pumply: { image: pumply, caption: 'Fuel discovery map', map: true, alt: 'Pumply showing fuel stations and prices on the Accra map.' },
+  sbtrees: { image: sbtrees, caption: 'Public school map', map: true, alt: 'Schools Beyond Trees showing school locations on the Ghana map.' },
+  'wedding-inbox': { image: wedding, caption: 'Guest upload demo', map: false, alt: 'Wedding Inbox demo showing the welcome screen and the guest photo and video upload button.' },
+};
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const sections = [['about','About'],['experience','Selected work'],['employment','Experience'],['skills','Technical skills'],['education','Education']];
 const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
@@ -30,6 +37,21 @@ const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
 @media(max-width:480px){.project-preview{max-width:192px;margin:0 0 .8rem}.shell{padding:0 1.25rem}.entry{display:block}.meta{display:block;margin-bottom:.35rem}h1{font-size:3rem}.main{padding-top:1.6rem}.status{display:inline-block}.intro{max-width:100%}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before{transition:none!important}}
 @media print{html,body{background:white!important;color:#111!important;font-size:10pt;color-scheme:light}.shell{display:block;padding:0;max-width:none}.identity{position:static;min-height:0;max-height:none;padding:0;overflow:visible}.main{padding:1.1rem 0 0}.main section{margin-bottom:1.2rem}.main p,.meta,.location,.intro,.status,.foot,details ul,.highlights,.professional-brand{color:#333!important}.entry .project-role,h1,h2,h3,.socials a,.role{color:#111!important}.entry{display:block;margin:0;padding:.4rem 0;break-inside:avoid;border:0}.project{break-inside:avoid;padding:.5rem 0}.tags li{background:none;color:#222;border:1px solid #ccc;padding:.1rem .35rem}.topline,.nav,.actions,.offline-msg,.skip,.foot,details,.project-preview{display:none!important}.identity-footer{padding-top:.3rem}.socials{gap:1rem}.socials a{min-height:0}.socials svg{display:none}.socials a::after{content:" (" attr(href) ")";font-size:8pt}.eyebrow{color:#111;margin-bottom:.5rem}.role{font-size:14pt}h1{font-size:30pt}.location{margin-bottom:.3rem}.intro{max-width:none}.text-link{color:#111}.main p{margin-bottom:.5rem}@page{margin:15mm}}
+/* Selected work uses the full reading column rather than thumbnail sidebars. */
+#experience .entries{gap:2.5rem}
+#experience .project-entry{display:block;border-top:1px solid var(--line);padding:1.45rem 0 0}
+.project-kicker{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.5rem;color:var(--muted);font-size:.72rem;letter-spacing:.105em;text-transform:uppercase;font-weight:700}
+.project-state{padding:.14rem .55rem;border:1px solid var(--line);border-radius:99px;letter-spacing:.06em}
+.project-entry h3{font-size:clamp(1.45rem,3vw,1.9rem);letter-spacing:-.035em;line-height:1.15;margin:0 0 .45rem}
+.project-entry .project-role{margin-bottom:1rem}
+#experience .project-preview{max-width:none;margin:0 0 1.15rem}
+.project-shot{display:block;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.project-shot img{display:block;width:100%;height:auto}
+.project-preview figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:.45rem 0 0;color:var(--muted);font-size:.78rem}
+.project-credit{display:block;font-size:.72rem}
+.project-preview figcaption a{text-decoration:underline;text-underline-offset:.2em}
+@media(max-width:480px){#experience .entries{gap:2.2rem}#experience .project-entry{padding-top:1.15rem}}
+@media print{.project-kicker{display:none}#experience .project-entry{border:0;padding:.45rem 0}.project-entry h3{font-size:13pt}.project-entry .project-role{margin-bottom:.3rem}}
 </style>
 </head>
 <body>
@@ -52,7 +74,25 @@ const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
 </header>
 <main id="content" class="main">
 <section id="about"><h2 class="eyebrow">About</h2>{cv.about.map(p=><p>{p}</p>)}</section>
-<section id="experience"><h2 class="eyebrow">Selected work</h2><div class="entries">{cv.projects.map(p=><article class="entry project-entry" id={p.id}><figure class="project-preview"><CvProjectArt project={p.id} /><figcaption>Illustration</figcaption></figure><div><h3>{'url' in p ? <a href={p.url}>{p.title} ↗</a> : p.title}</h3><p class="project-role">{p.role} <span class="status">· {p.status}</span></p><p>{p.summary}</p><ul class="highlights">{p.highlights.map(h=><li>{h}</li>)}</ul><ul class="tags" aria-label="Technologies and areas">{p.technologies.map(t=><li>{t}</li>)}</ul><details><summary>Engineering decisions</summary><ul>{p.decisions.map(d=><li><strong>{d.title}:</strong> {d.detail}</li>)}</ul></details></div></article>)}</div></section>
+<section id="experience">
+  <h2 class="eyebrow">Selected work</h2>
+  <div class="entries">{cv.projects.map((p, index) => {
+    const preview = previews[p.id as keyof typeof previews];
+    return <article class="entry project-entry" id={p.id}>
+      <div class="project-kicker"><span>Project {String(index + 1).padStart(2, '0')}</span><span class="project-state">{p.status}</span></div>
+      <h3>{'url' in p ? <a href={p.url}>{p.title} ↗</a> : p.title}</h3>
+      <p class="project-role">{p.role}</p>
+      {preview && <figure class="project-preview">
+        <div class="project-shot"><img src={preview.image.src} width={preview.image.width} height={preview.image.height} alt={preview.alt} loading="lazy" decoding="async" data-cv-preview /></div>
+        <figcaption><span>{preview.caption}{preview.map && <small class="project-credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</small>}</span><a href={preview.image.src} aria-label={`View larger screenshot of ${p.title}`}>View larger ↗</a></figcaption>
+      </figure>}
+      <p>{p.summary}</p>
+      <ul class="highlights">{p.highlights.map(h => <li>{h}</li>)}</ul>
+      <ul class="tags" aria-label="Technologies and areas">{p.technologies.map(t => <li>{t}</li>)}</ul>
+      <details><summary>Engineering decisions</summary><ul>{p.decisions.map(d => <li><strong>{d.title}:</strong> {d.detail}</li>)}</ul></details>
+    </article>;
+  })}</div>
+</section>
 <section id="employment"><h2 class="eyebrow">Professional experience</h2><div class="entries">{cv.employment.map(job=><article class="entry"><span class="meta">{job.period}</span><div><h3>{job.organization}</h3><p>{job.industry}</p></div></article>)}</div></section>
 <section id="skills"><h2 class="eyebrow">Technical skills</h2><div class="skill-groups">{cv.skills.map(group=><div><h3>{group.label}</h3><ul class="tags">{group.items.map(t=><li>{t}</li>)}</ul></div>)}</div></section>
 <section id="education"><h2 class="eyebrow">Education & professional development</h2><div class="entries">{cv.education.map(study=><article class="entry"><span class="meta">{study.period}</span><div><h3>{study.program}</h3><p class="project-role">{study.institution}</p>{study.detail && <p>{study.detail}</p>}</div></article>)}</div></section>
@@ -125,7 +165,8 @@ const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
       const channel = new MessageChannel();
       const timer = setTimeout(() => resolve(false), 15000);
       channel.port1.onmessage = event => {clearTimeout(timer);channel.port1.close();resolve(event.data === true)};
-      worker.postMessage({keep:[],page:location.origin + location.pathname},[channel.port2]);
+      const previews = Array.from(document.querySelectorAll("img[data-cv-preview]"), image => image.src);
+      worker.postMessage({keep:previews,page:location.origin + location.pathname},[channel.port2]);
     });
   }
   navigator.serviceWorker.register(base + 'sw.js',{scope:base})
