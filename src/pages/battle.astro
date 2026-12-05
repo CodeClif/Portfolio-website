@@ -1,0 +1,51 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<BaseLayout title="Battle" description="Draw two armies and watch them fight." immersive={true}>
+  <div class="war" data-base={base}>
+    <canvas id="field" aria-label="Battlefield. Drag to place fighters."></canvas>
+    <a class="back" href={base}>←</a>
+    <button class="wipe" id="wipe" type="button" hidden>Clear</button>
+    <p class="status" id="status">Loading fighters…</p>
+    <div class="bar" id="bar">
+      <p class="points"><span id="red"></span><span id="blue"></span></p>
+      <div class="units" id="units" role="radiogroup" aria-label="Fighters"></div>
+      <button class="go" id="go" type="button" disabled>Battle</button>
+    </div>
+    <div class="result" id="result" hidden>
+      <h2 id="verdict"></h2>
+      <button class="go" id="again" type="button">Again</button>
+      <button class="quiet" id="send" type="button">Challenge a friend</button>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { startBattle } from '../scripts/battle.js';
+  startBattle();
+</script>
+
+<style is:global>
+  .war { position: fixed; inset: 0; overflow: hidden; background: #8ec5e8; color: #fff; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .war #field { display: block; width: 100%; height: 100%; touch-action: none; }
+  .war button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; color: inherit; }
+  .war .back, .war .wipe { position: absolute; top: max(12px, env(safe-area-inset-top)); font-size: .9rem; color: #fff; background: rgba(10,25,20,.45); border-radius: 99px; padding: 8px 14px; text-decoration: none; }
+  .war .back { left: 12px; }
+  .war .wipe { right: 12px; }
+  .war .status { position: absolute; left: 0; right: 0; top: 38%; margin: 0; text-align: center; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.5); pointer-events: none; }
+  .war .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 10px max(12px, env(safe-area-inset-bottom)); background: rgba(14,24,22,.88); border-radius: 22px 22px 0 0; display: flex; flex-direction: column; gap: 8px; }
+  .war .points { display: flex; justify-content: space-between; margin: 0 4px; font-size: .82rem; font-weight: 700; }
+  .war #red { color: #ff8272; }
+  .war #blue { color: #82b4ff; }
+  .war .units { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .war .unit { background: rgba(255,255,255,.08); border-radius: 12px; padding: 2px 0 5px; font-size: .62rem; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .war .unit[aria-checked=true] { background: #f4f7f5; color: #10201c; }
+  .war .unit img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+  .war .go { background: #f4b41f; color: #23180a; font-weight: 800; font-size: 1.05rem; border-radius: 99px; padding: 12px 30px; }
+  .war .go:disabled { opacity: .4; }
+  .war .result { position: absolute; left: 20px; right: 20px; bottom: 40px; max-width: 340px; margin: auto; text-align: center; background: rgba(14,24,22,.92); border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .war [hidden] { display: none; }
+  .war .result h2 { margin: 0; }
+  .war .quiet { background: none; color: #f4b41f; padding: 6px; }
+</style>
