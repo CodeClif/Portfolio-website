@@ -1,8 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import AskNotes from '../components/AskNotes.astro';
-import { notes } from '../data/notes.js';
-import { stripSvg } from '../lib/kente.js';
 const base = import.meta.env.BASE_URL;
 const url = (path = '') => path ? `${base}${path.replace(/^\//, '').replace(/\/$/, '')}/` : base;
 const posts = import.meta.glob('./posts/*.mdx', { eager: true });
@@ -10,19 +8,15 @@ const published = Object.entries(posts).map(([path, mod]) => ({
   slug: path.split('/').pop().replace('.mdx',''),
   ...mod.frontmatter
 })).sort((a,b) => +new Date(b.date) - +new Date(a.date));
-const cloth = (slug) => stripSvg(notes.find((n) => n.slug === slug).spec, { take: 44 });
 ---
 <BaseLayout>
   <AskNotes />
   <section class="latest">
     <h2>Latest</h2>
-    {published.map((post) => <article class="post-row woven"><span class="strip" set:html={cloth(post.slug)} /><time>{new Intl.DateTimeFormat('en',{year:'numeric',month:'short',day:'2-digit',timeZone:'UTC'}).format(new Date(post.date)).replace(',','')}</time><a href={url(`posts/${post.slug}`)}>{post.title}</a></article>)}
+    {published.map((post) => <article class="post-row"><time>{new Intl.DateTimeFormat('en',{year:'numeric',month:'short',day:'2-digit',timeZone:'UTC'}).format(new Date(post.date)).replace(',','')}</time><a href={url(`posts/${post.slug}`)}>{post.title}</a></article>)}
   </section>
 </BaseLayout>
 
 <style is:global>
   .latest[hidden] { display: none; }
-  .post-row.woven { position: relative; padding-left: 28px; }
-  .post-row .strip { position: absolute; left: 0; top: 3px; bottom: 3px; width: 12px; }
-  .post-row .strip svg { display: block; width: 100%; height: 100%; box-shadow: 0 0 0 1px rgba(0,0,0,.18); }
 </style>

@@ -1,8 +1,7 @@
-// Every post and project, as text, for the cloth and the search.
+// Every post and project, as text, for the search.
 // Reads the raw source only: importing the compiled posts here would loop back
 // through the layout that uses this file.
 import { noteSections } from '../lib/note-text.js';
-import { clothSpec } from '../lib/kente.js';
 
 const sources = import.meta.glob(['../pages/posts/*.mdx', '../pages/projects/*.mdx'], { eager: true, query: '?raw', import: 'default' });
 
@@ -13,7 +12,7 @@ export const notes = Object.entries(sources).map(([path, source]) => {
   const [, folder, slug] = path.match(/(posts|projects)\/(.+)\.mdx$/);
   const title = source.match(/^title:\s*(.+)$/m)[1].trim().replace(/^["']|["']$/g, '');
   const sections = noteSections(source);
-  return { slug, folder, title, sections, spec: clothSpec(title, sections) };
+  return { slug, folder, title, sections };
 });
 
 export const passages = () => notes.flatMap((n) => n.sections.flatMap((s) => s.paragraphs.map((text) => ({

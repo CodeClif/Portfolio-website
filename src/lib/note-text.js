@@ -1,5 +1,5 @@
 // Turns a post's MDX source into plain sections of paragraphs.
-// Shared by the pages, the search index and the share-image script.
+// Used to build the search index.
 const clean = (text) => text
   .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
   .replace(/<[^>]+>/g, '')
