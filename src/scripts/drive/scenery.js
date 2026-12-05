@@ -69,6 +69,16 @@ export function buildScenery(scene, town, light) {
   trunks.castShadow = leaves.castShadow = true;
   scene.add(trunks, leaves);
 
+  // leaves that would hide the car shrink out of the way
+  const hide = { value: new THREE.Vector2(999, 999) };
+  const rustle = leaves.material.onBeforeCompile;
+  leaves.material.onBeforeCompile = (shader) => {
+    rustle(shader);
+    shader.uniforms.hide = hide;
+    shader.vertexShader = 'uniform vec2 hide;\n' + shader.vertexShader.replace('#include <project_vertex>', 'transformed *= smoothstep(3.0, 6.0, distance(vec2(instanceMatrix[3].x, instanceMatrix[3].z), hide));\n#include <project_vertex>');
+  };
+  town.live.push((t, car) => hide.value.set(car.x, car.z + 3.5));
+
   // petals drifting around wherever the car is
   const petals = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.28, 0.2), new THREE.MeshBasicMaterial({ color: '#ff7a8a', side: THREE.DoubleSide }), light ? 40 : 110);
   petals.frustumCulled = false;
