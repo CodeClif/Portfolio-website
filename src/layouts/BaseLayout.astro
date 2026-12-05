@@ -61,7 +61,7 @@ const nav = [
   <meta name="twitter:image" content={socialImageUrl} />
   <meta name="twitter:image:alt" content={socialImageAlt} />
 </head>
-<body>
+<body class={immersive ? 'immersive' : undefined}>
   {immersive ? <slot /> : (
   <main class="site-shell">
     {articleMode ? (
@@ -177,10 +177,22 @@ const nav = [
           navigator.serviceWorker.controller?.postMessage({ prefetch: link.href.split('#')[0] });
         }
       };
+      // once the page is quiet, fetch the menu pages too, so a tap opens them at once
+      addEventListener('load', () => setTimeout(() => navigator.serviceWorker.ready.then((worker) => {
+        if (navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')) return;
+        document.querySelectorAll('.topic-nav a').forEach((a) => worker.active?.postMessage({ prefetch: a.href }));
+      }), 2500));
       addEventListener('touchstart', warm, { passive: true });
       addEventListener('mouseover', warm, { passive: true });
     }
   </script>
+
+  <style is:global>
+    /* full-screen toys: a dragging finger must never highlight the page */
+    body.immersive, body.immersive * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    body.immersive input, body.immersive textarea { -webkit-user-select: text; user-select: text; }
+    body.immersive { overscroll-behavior: none; }
+  </style>
 
   <script>
     import { pullableTagline, pullableArticle } from '../scripts/text-string.js';

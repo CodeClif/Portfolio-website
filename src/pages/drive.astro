@@ -15,7 +15,8 @@ const link = (href) => href.startsWith('http') ? href : `${base}${href}/`;
     <p class="saved" id="saved" role="status"></p>
     <div class="stick" id="stick" hidden><i></i></div>
     <a class="card" id="card" hidden><strong></strong><span></span><b aria-hidden="true">Open →</b></a>
-    <nav class="list" id="list" hidden aria-label="Places">
+    <nav class="list" id="list" hidden aria-label="Garage and places">
+      <div class="garage" id="garage"></div>
       <ul>{places.map((p) => <li data-id={p.id}><a href={link(p.href)}><strong>{p.name}</strong><span>{p.line}</span></a></li>)}</ul>
     </nav>
     <noscript><style is:inline>.drive .list[hidden]{display:block!important}.drive canvas,.drive .hint,.drive .chip,.drive .mute{display:none}</style></noscript>
@@ -52,6 +53,10 @@ const link = (href) => href.startsWith('http') ? href : `${base}${href}/`;
   @keyframes pop { from { transform: translateY(16px); opacity: 0; } }
   .drive .list { position: absolute; z-index: 2; inset: 0; overflow: auto; background: #fffdf7; padding: max(70px, calc(env(safe-area-inset-top) + 60px)) 20px 30px; }
   .drive .list ul { list-style: none; padding: 0; margin: 0 auto; max-width: 440px; }
+    .drive .garage { display: flex; flex-wrap: wrap; gap: 8px; max-width: 440px; margin: 0 auto 18px; }
+  .drive .garage button { background: #fff; border: 2px solid #e5e0d2; border-radius: 99px; padding: 8px 14px; font-size: .85rem; font-weight: 700; }
+  .drive .garage button[aria-pressed=true] { border-color: #17181a; }
+  .drive .garage button:disabled { color: #9a978d; cursor: default; font-weight: 500; }
   .drive .list li { margin: 0; border-bottom: 1px solid #ebe7db; }
   .drive .list a { display: grid; padding: 12px 0; text-decoration: none; color: #17181a; }
   .drive .list span { font-size: .85rem; color: #6a6c70; }
