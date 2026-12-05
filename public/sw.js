@@ -102,8 +102,8 @@ self.addEventListener('fetch', (event) => {
     });
     event.waitUntil(fresh.catch(() => {}));
     event.respondWith(caches.match(request).then((saved) => saved || fresh));
-  } else if (/\/(battle|drive)\/[^/]+\.glb$/.test(url.pathname)) {
-    // the 3D models: download once, then keep
+  } else if (/\/battle\/[^/]+\.webp$/.test(url.pathname)) {
+    // the fighters' picture: download once, then keep
     event.respondWith(file(request));
   } else if (url.pathname.includes('/_astro/') && !url.pathname.endsWith('.m4a')) {
     event.respondWith(file(request));

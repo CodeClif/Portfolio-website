@@ -24,4 +24,4 @@ export const TEAMS = [
   { name: 'Blue', colour: '#2f72e8' }
 ];
 
-export const TEAM_LIMIT = 600;
+export const TEAM_LIMIT = 800;

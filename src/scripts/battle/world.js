@@ -134,7 +134,7 @@ export function createWorld() {
       const o = u.target;
       if (!o) { u.anim = 'idle'; continue; }
       const dx = o.x - u.x, dy = o.y - u.y, d = Math.hypot(dx, dy) || 1;
-      if (Math.abs(dx) > 2) u.face = Math.sign(dx);
+      if (Math.abs(dx) > 7) u.face = Math.sign(dx);
       const gap = d - u.r - o.r;
       if (gap > t.reach) {
         const ground = tileAt(u.x, u.y);

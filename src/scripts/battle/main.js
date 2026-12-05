@@ -1,10 +1,14 @@
 // Paint two armies, press Start, watch them fight. Inspired by neal.fun's
 // Battle Draw; the code and screen here are our own.
 import { UNITS, TERRAIN, TEAMS } from './units.js';
-import { createStudio, CELL, FEET, FRAMES, START } from './sprites.js';
 import { createWorld, W } from './world.js';
 
 const DRAWN = 33; // size of one frame on the field
+// One small picture holds every fighter (made from KayKit models, see public/battle/CREDITS.txt):
+// a row per model and team, with three poses across: standing, wind-up, strike.
+const CELL = 128, FEET = 0.8;
+const MODELS = ['knight', 'barbarian', 'ninja', 'archer', 'mage', 'skeleton', 'warrior', 'lich'];
+const row = (type, team) => (MODELS.indexOf(UNITS[type].model) * 2 + team) * CELL;
 
 export async function startBattle() {
   const $ = (id) => document.getElementById(id);
@@ -12,13 +16,11 @@ export async function startBattle() {
   const base = root.dataset.base;
   const canvas = $('field'), g = canvas.getContext('2d');
   const world = createWorld();
-  const sheets = {};
-  let studio;
-  try { studio = createStudio(base); }
-  catch { $('status').textContent = 'This needs WebGL, which your browser has turned off.'; return; }
-
+  const atlas = new Image();
+  atlas.src = `${base}battle/fighters-v1.webp`;
   let scale = 1, H = 700, dpr = 1;
   const ground = document.createElement('canvas'), marks = document.createElement('canvas');
+  let now = 0;
   let mode = 'draw', paused = false, erasing = false, muted = false;
   let chosen = 'knight', tab = 'Army', sparks = [], souls = [], placed = [{}, {}];
 
@@ -119,6 +121,27 @@ export async function startBattle() {
     }
   }
 
+  // One picture per pose, brought to life with a hop, a lean and a lunge at the full frame rate.
+  function body(u) {
+    const size = DRAWN * (UNITS[u.type].size || 1), beat = now * (6 + UNITS[u.type].speed / 8) + u.phase;
+    const hop = Math.abs(Math.sin(beat)) * 2.4 * u.stride;
+    let lean = Math.sin(beat) * 0.11 * u.stride, reach = 0, pose = 0;
+    let tall = 1 + Math.sin(now * 3 + u.phase) * 0.022 * (1 - u.stride);
+    if (u.anim === 'attack' && u.t < 0.34) {
+      const swing = u.t < 0.12 ? -u.t / 0.12 : Math.sin((u.t - 0.12) / 0.22 * Math.PI);
+      pose = u.t < 0.12 ? 1 : 2;
+      lean += swing * 0.22 * u.face; reach = swing * 3.5 * u.face;
+    }
+    // new arrivals pop up out of the ground
+    const age = Math.min(1, (now - u.born) / 0.28), pop = age < 1 ? 1 + 2.7 * (age - 1) ** 3 + 1.7 * (age - 1) ** 2 : 1;
+    const wide = (u.turn < 0 ? -1 : 1) * Math.max(0.25, Math.abs(u.turn)) * pop / tall ** 0.5;
+    tall *= pop;
+    const cos = Math.cos(lean), sin = Math.sin(lean);
+    g.setTransform(scale * cos * wide, scale * sin * wide, -scale * sin * tall, scale * cos * tall,
+      scale * (u.px + reach), scale * (u.py - u.z - hop));
+    g.drawImage(atlas, pose * CELL, row(u.type, u.team), CELL, CELL, -size / 2, -size * FEET, size, size);
+  }
+
   function draw(dt) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#f7f5ef'; g.fillRect(0, 0, canvas.width, canvas.height);
@@ -129,11 +152,19 @@ export async function startBattle() {
       g.strokeStyle = '#b9b6ad'; g.lineWidth = 1.2; g.setLineDash([2, 5]);
       g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke(); g.setLineDash([]);
     }
+    // each fighter glides to where the fight says it is, so nothing twitches
+    const glide = Math.min(1, dt * 18), settle = Math.min(1, dt * 8);
+    for (const u of world.units) {
+      if (u.px === undefined) { u.px = u.x; u.py = u.y; u.born = now; u.stride = 0; u.turn = u.face; u.phase = Math.random() * 7; }
+      u.px += (u.x - u.px) * glide; u.py += (u.y - u.py) * glide;
+      u.stride += ((u.anim === 'run' && mode !== 'draw' ? 1 : 0) - u.stride) * settle;
+      u.turn += (u.face - u.turn) * Math.min(1, dt * 14);
+    }
     // team-coloured shadows first, then bodies from the back row forward
-    const list = [...world.units].sort((a, b) => a.y - b.y);
+    const list = [...world.units].sort((a, b) => a.py - b.py);
     for (const team of [0, 1]) {
       g.fillStyle = TEAMS[team].colour; g.globalAlpha = 0.3; g.beginPath();
-      for (const u of list) if (u.team === team) { g.moveTo(u.x + u.r, u.y); g.ellipse(u.x, u.y, u.r, u.r * 0.5, 0, 0, 7); }
+      for (const u of list) if (u.team === team) { g.moveTo(u.px + u.r, u.py); g.ellipse(u.px, u.py, u.r, u.r * 0.5, 0, 0, 7); }
       g.fill();
     }
     g.globalAlpha = 1;
@@ -142,14 +173,8 @@ export async function startBattle() {
       g.fillStyle = '#8f2a18'; g.fillRect(b.x - 6, b.y - 10, 12, 2); g.fillRect(b.x - 6, b.y - 3, 12, 2);
       g.fillStyle = '#e8735c'; g.beginPath(); g.ellipse(b.x, b.y - 13, 6, 2.4, 0, 0, 7); g.fill();
     }
-    for (const u of list) {
-      const sheet = sheets[u.type]?.[u.team];
-      if (!sheet) continue;
-      const size = DRAWN * (UNITS[u.type].size || 1);
-      const frame = u.anim === 'run' ? START.run + ((u.t * 11) % FRAMES.run | 0)
-        : u.anim === 'attack' ? START.attack + Math.min(FRAMES.attack - 1, (u.t * 12) | 0) : START.idle;
-      g.drawImage(sheet, frame * CELL, u.face < 0 ? CELL : 0, CELL, CELL, u.x - size / 2, u.y - u.z - size * FEET, size, size);
-    }
+    if (atlas.complete && atlas.naturalWidth) for (const u of list) body(u);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
     for (const s of world.shots) {
       const lift = Math.sin(Math.min(1, s.age / s.life) * Math.PI) * 14 + 9;
       if (s.kind === 'orb') { g.drawImage(PUFFS.magic, s.x - 6, s.y - lift - 6, 12, 12); continue; }
@@ -159,12 +184,9 @@ export async function startBattle() {
     // the fallen rise as a fading ghost of themselves
     for (const soul of souls) {
       soul.age += dt;
-      const { unit } = soul, sheet = sheets[unit.type]?.[unit.team];
-      const size = DRAWN * (UNITS[unit.type].size || 1);
+      const { unit } = soul, size = DRAWN * (UNITS[unit.type].size || 1);
       g.globalAlpha = Math.max(0, 0.55 - soul.age * 0.5);
-      g.filter = 'none';
-      g.globalCompositeOperation = 'source-over';
-      if (sheet) g.drawImage(sheet, 0, unit.face < 0 ? CELL : 0, CELL, CELL, unit.x - size / 2 + Math.sin(soul.age * 7) * 3, unit.y - size * FEET - soul.age * 30, size, size);
+      if (atlas.naturalWidth) g.drawImage(atlas, 0, row(unit.type, unit.team), CELL, CELL, unit.x - size / 2 + Math.sin(soul.age * 7) * 3, unit.y - size * FEET - soul.age * 30, size, size);
     }
     souls = souls.filter((s) => s.age < 1.1).slice(-150);
     for (const p of sparks) {
@@ -197,7 +219,7 @@ export async function startBattle() {
     }));
     $('go').hidden = mode !== 'draw' || !(world.count[0] && world.count[1]);
     $('status').textContent = mode !== 'draw' || world.units.length ? ''
-      : 'Drag to paint armies. Red on the left, blue on the right.';
+      : 'Drag to paint an army. Start on the left for red, the right for blue.';
   }
 
   function icon(type) {
@@ -205,8 +227,8 @@ export async function startBattle() {
     c.width = c.height = 64;
     const p = c.getContext('2d');
     if (UNITS[type]) {
-      const sheet = sheets[type]?.[1];
-      if (sheet) p.drawImage(sheet, 14, 12, CELL - 28, CELL - 28, 0, 0, 64, 64);
+      const draw = () => p.drawImage(atlas, 14, row(type, 1) + 20, CELL - 28, CELL - 28, 0, 0, 64, 64);
+      if (atlas.complete) draw(); else atlas.addEventListener('load', draw, { once: true });
     } else {
       p.fillStyle = TERRAIN[type].colour; p.beginPath();
       if (type === 'tree') p.arc(32, 30, 22, 0, 7); else p.roundRect(12, 14, 40, 38, type === 'barrel' ? 10 : 5);
@@ -215,19 +237,9 @@ export async function startBattle() {
     return c;
   }
 
-  const filming = {};
-  const film = (type) => filming[type] ??= studio.film(type).then((s) => { sheets[type] = s; });
-
-  async function showTab(name) {
-    tab = name;
+  function showTab(name) {
     for (const b of $('tabs').children) b.setAttribute('aria-selected', String(b.textContent === name));
     const types = name === 'Terrain' ? Object.keys(TERRAIN) : Object.keys(UNITS).filter((k) => UNITS[k].tab === name);
-    if (name !== 'Terrain' && types.some((k) => !sheets[k])) {
-      $('units').textContent = 'Loading fighters…';
-      try { for (const type of types) await film(type); }
-      catch { types.forEach((k) => { if (!sheets[k]) delete filming[k]; }); $('units').textContent = 'Couldn’t load. Tap the tab to retry.'; return; }
-      if (tab !== name) return;
-    }
     if (!types.includes(chosen)) chosen = types[0];
     $('units').replaceChildren(...types.map((type) => {
       const button = document.createElement('button');
@@ -250,27 +262,43 @@ export async function startBattle() {
   }
 
   // ---- painting ----
-  let finger = null;
-  function brush() {
-    if (!finger) return;
-    const { x, y } = finger;
+  // The stroke picks its team where it starts, then goes wherever the finger goes.
+  let finger = null, side = 0;
+  function stamp(x, y) {
     if (erasing) { world.erase(x, y, 24); return; }
     if (y > H) return;
     if (TERRAIN[chosen]) { world.lay(chosen, x, y, 6); return; }
-    if (!sheets[chosen]) return;
-    const team = x < W / 2 ? 0 : 1, r = UNITS[chosen].r;
-    if (r > 8) { world.spawn(chosen, team, x, y); return; }
-    // scatter a handful under the finger, kept to its own side
-    for (let i = 0; i < 14; i++) {
-      const a = Math.random() * 7, d = Math.sqrt(Math.random()) * 24;
-      const px = x + Math.cos(a) * d;
-      if (mode === 'draw' && (px < W / 2) !== (team === 0)) continue;
-      if (world.spawn(chosen, team, px, y + Math.sin(a) * d)) placed[team][chosen] = (placed[team][chosen] || 0) + 1;
+    const r = UNITS[chosen].r;
+    const put = (px, py) => {
+      if (!world.spawn(chosen, side, px, py)) return;
+      placed[side][chosen] = (placed[side][chosen] || 0) + 1;
+      sound(2200, 0.04, 0.05);
+    };
+    if (r > 8) { put(x, y); return; }
+    // fill the tidy ranks that lie under the finger
+    const across = r * 2.3, down = r * 2.15, reach = 19;
+    for (let j = Math.ceil((y - reach) / down); j <= (y + reach) / down; j++) {
+      const shift = (j & 1) * across / 2;
+      for (let i = Math.ceil((x - reach - shift) / across); i <= (x + reach - shift) / across; i++) {
+        const px = i * across + shift, py = j * down;
+        if (Math.hypot(px - x, py - y) <= reach && px >= r && px <= W - r && py >= r && py <= H - r) put(px, py);
+      }
     }
   }
   const spot = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * dpr / scale, y: (e.clientY - r.top) * dpr / scale }; };
-  canvas.addEventListener('pointerdown', (e) => { wake(); if (mode === 'over') return; finger = spot(e); canvas.setPointerCapture(e.pointerId); brush(); });
-  canvas.addEventListener('pointermove', (e) => { if (finger) { finger = spot(e); brush(); } });
+  canvas.addEventListener('pointerdown', (e) => {
+    wake();
+    if (mode === 'over') return;
+    finger = spot(e); side = finger.x < W / 2 ? 0 : 1;
+    canvas.setPointerCapture(e.pointerId); stamp(finger.x, finger.y);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!finger) return;
+    // a fast swipe still leaves an unbroken trail
+    const next = spot(e), steps = Math.max(1, Math.ceil(Math.hypot(next.x - finger.x, next.y - finger.y) / 10));
+    for (let i = 1; i <= steps; i++) stamp(finger.x + (next.x - finger.x) * i / steps, finger.y + (next.y - finger.y) * i / steps);
+    finger = next;
+  });
   for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => { finger = null; });
 
   function setErasing(on) { erasing = on; $('erase').setAttribute('aria-pressed', String(on)); }
@@ -305,16 +333,18 @@ export async function startBattle() {
 
   addEventListener('resize', resize);
   resize();
-  await showTab('Army');
+  showTab('Army');
   resize();
   counters();
+  atlas.onerror = () => { $('status').textContent = 'Couldn’t load the fighters. Reload to try again.'; };
 
   let last, clock = 0, held = 0;
   function frame(time) {
     const dt = Math.min(0.05, (time - (last ?? time)) / 1000);
     last = time;
+    now += dt;
     // holding still keeps pouring fighters in
-    if (finger && (held += dt) > 0.07) { held = 0; brush(); }
+    if (finger && (held += dt) > 0.07) { held = 0; stamp(finger.x, finger.y); }
     if (mode !== 'draw' && !paused) {
       world.step(dt);
       clock += dt;
