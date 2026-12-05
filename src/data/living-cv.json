@@ -1,11 +1,11 @@
 {
-  "name": "Clif Code",
+  "name": "Clifford James",
   "role": "Software Engineer · Geospatial & Web Applications",
   "location": "Accra, Ghana",
-  "intro": "I design and build map-based applications, reliable web interfaces and data systems for real-world problems in Ghana.",
+  "intro": "I build geospatial applications, reliable web interfaces and data systems for everyday problems in Ghana.",
   "about": [
-    "I work across product design, frontend development and backend systems, with a focus on geospatial applications and public-interest technology.",
-    "My engineering priorities are data integrity, accessibility, mobile performance and reliable access on constrained networks."
+    "I studied network engineering at NIIT from 2017 to 2019 and have pursued software engineering through self-directed learning and hands-on projects since 2019.",
+    "My work spans product design, frontend development and backend systems, with a focus on geospatial applications, data integrity, accessibility and reliable access on constrained networks."
   ],
   "socials": [
     {
@@ -112,10 +112,11 @@
     {
       "label": "Languages & web",
       "items": [
-        "TypeScript",
-        "JavaScript",
         "HTML",
         "CSS",
+        "JavaScript",
+        "TypeScript",
+        "Python",
         "React",
         "Astro"
       ]
@@ -138,6 +139,28 @@
         "Cloudflare Workers",
         "Android"
       ]
+    }
+  ],
+  "brand": "Clif Code",
+  "employment": [
+    {
+      "organization": "69 Group",
+      "industry": "Property management",
+      "period": "Present"
+    }
+  ],
+  "education": [
+    {
+      "institution": "NIIT",
+      "program": "Network Engineering Studies",
+      "period": "2017–2019",
+      "detail": "Coursework attended; programme not completed."
+    },
+    {
+      "institution": "Independent learning",
+      "program": "Software engineering",
+      "period": "2019–Present",
+      "detail": "Self-directed study and practical product development."
     }
   ]
 }
