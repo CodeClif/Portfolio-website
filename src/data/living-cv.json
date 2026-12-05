@@ -4,8 +4,8 @@
   "location": "Accra, Ghana",
   "intro": "I build geospatial applications, reliable web interfaces and data systems for everyday problems in Ghana.",
   "about": [
-    "I studied network engineering at NIIT from 2017 to 2019 and have pursued software engineering through self-directed learning and hands-on projects since 2019.",
-    "My work spans product design, frontend development and backend systems, with a focus on geospatial applications, data integrity, accessibility and reliable access on constrained networks."
+    "Software engineer with a background in network engineering and a self-directed journey in software development since 2019.",
+    "Focused on building reliable web applications, geospatial systems and digital infrastructure, with particular attention to accessibility, performance and real-world usability."
   ],
   "socials": [
     {
@@ -152,9 +152,9 @@
   "education": [
     {
       "institution": "NIIT",
-      "program": "Network Engineering Studies",
+      "program": "Network Engineering",
       "period": "2017–2019",
-      "detail": "Coursework attended; programme not completed."
+      "detail": ""
     },
     {
       "institution": "Independent learning",
