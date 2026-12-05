@@ -1,0 +1,199 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const base = import.meta.env.BASE_URL;
+const posts = Object.entries(import.meta.glob('./posts/*.mdx', { eager: true }))
+  .map(([path, mod]) => ({ slug: path.split('/').pop().replace('.mdx', ''), ...mod.frontmatter }))
+  .sort((a, b) => +new Date(b.date) - +new Date(a.date));
+const spots = [
+  { x: 440, y: 1190, text: 'Kelewele, still sizzling' },
+  { x: 950, y: 855, text: 'The match stopped mid-shot' },
+  { x: 845, y: 1095, text: `Reading by candle: “${posts[0].title}”`, href: `${base.replace(/\/$/, '')}/posts/${posts[0].slug}/` },
+  { x: 2095, y: 1170, text: 'Checking fuel prices on Pumply', href: `${base.replace(/\/$/, '')}/projects/pumply/` },
+  { x: 2510, y: 1225, text: 'One pull from waking the generator' }
+];
+---
+<BaseLayout title="Dumsor, 19:14:07" description="An Accra street, frozen the second the light went off. Shine your torch, then bring the light back." immersive={true}>
+  <div class="dumsor">
+    <canvas id="street" aria-label="A dark street in Accra. Drag to walk along it and shine a torch." data-spots={JSON.stringify(spots)}></canvas>
+    <a class="home" href={base}>← Clif Code</a>
+    <p class="clock" id="clock">19:14:07</p>
+    <a class="caption" id="caption" hidden></a>
+    <p class="hint" id="hint">Swipe up to walk · touch to shine</p>
+    <button class="power" id="power" type="button" hidden>Bring the light back</button>
+  </div>
+</BaseLayout>
+
+<style>
+  :global(body:has(.dumsor)) { margin: 0; overflow: hidden; background: #070a18; }
+  .dumsor { position: fixed; inset: 0; color: #fff4dc; font-family: -apple-system, system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .home, .clock { position: absolute; top: max(16px, env(safe-area-inset-top)); margin: 0; font-size: .86rem; color: inherit; text-decoration: none; }
+  .home { left: 16px; }
+  .clock { right: 16px; font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+  .hint, .caption, .power {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: max(28px, env(safe-area-inset-bottom));
+    width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; margin: 0; text-align: center;
+    padding: 11px 18px; border-radius: 999px; font-size: .9rem; color: inherit; background: rgba(10, 10, 20, .6);
+  }
+  .caption { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 56px); text-decoration: none; }
+  .caption[href] { text-decoration: underline; text-underline-offset: 3px; }
+  .power { border: 0; cursor: pointer; font: 700 1rem inherit; color: #221400; background: #ffd37a; }
+  [hidden] { display: none; }
+</style>
+
+<script>
+  import { WORLD_H, GROUND, paintFar, paintStreet, paintFront } from '../scripts/dumsor-paint.js';
+  import { createDumsorSound } from '../scripts/dumsor-sound.js';
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('street'), hint = $('hint'), caption = $('caption'), power = $('power'), clock = $('clock');
+  const g = canvas.getContext('2d');
+  const dark = document.createElement('canvas'), d = dark.getContext('2d');
+  const spots = JSON.parse(canvas.dataset.spots);
+  const sound = createDumsorSound();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const START = 420, END = 2460, WIDTH = 3500;
+
+  // paint each layer once
+  const layer = (paint, depth) => {
+    const c = document.createElement('canvas');
+    const res = Math.min(1, (innerHeight * Math.min(devicePixelRatio, 2)) / WORLD_H);
+    c.width = WIDTH * res; c.height = WORLD_H * res;
+    const ctx = c.getContext('2d');
+    ctx.scale(res, res);
+    ctx.translate(450, 0); // room to the left of the first house
+    paint(ctx, WIDTH - 450);
+    return { c, depth };
+  };
+  const layers = [layer(paintFar, 0.4), layer(paintStreet, 1), layer(paintFront, 1.35)];
+
+  let scale = 1, viewW = 0;
+  const resize = () => {
+    const ratio = Math.min(devicePixelRatio, 2);
+    canvas.width = dark.width = canvas.clientWidth * ratio;
+    canvas.height = dark.height = canvas.clientHeight * ratio;
+    scale = canvas.height / WORLD_H;
+    viewW = canvas.width / scale;
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  let walk = 0, shown = 0;             // 0..1 along the street, and the eased value
+  let torch = null, last = null;
+  let poweredAt = -1;
+  const toScreen = (x, y, depth = 1) => [(viewW / 2 + x - (START + (END - START) * shown) * depth) * scale, y * scale];
+
+  canvas.addEventListener('pointerdown', (e) => { sound.start(); canvas.setPointerCapture(e.pointerId); last = e.clientY; aim(e); });
+  const aim = (e) => { const r = canvas.getBoundingClientRect(); torch = [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height]; };
+  canvas.addEventListener('pointermove', (e) => {
+    if (last == null && e.pointerType !== 'mouse') return;
+    if (last != null) { walk = Math.min(1, Math.max(0, walk + (last - e.clientY) / (innerHeight * 2.6))); last = e.clientY; }
+    aim(e);
+  });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { last = null; });
+  canvas.addEventListener('wheel', (e) => { walk = Math.min(1, Math.max(0, walk + e.deltaY / 4000)); }, { passive: true });
+  addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 0.08 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -0.08 : 0;
+    walk = Math.min(1, Math.max(0, walk + step));
+  });
+
+  power.addEventListener('click', () => {
+    sound.start(); sound.powerBack();
+    poweredAt = performance.now();
+    power.hidden = true; caption.hidden = true;
+    hint.textContent = 'Light’s back!';
+    navigator.vibrate?.([40, 60, 120]);
+  });
+
+  // moths and sparks, hanging in the air until time starts again
+  const motes = Array.from({ length: 90 }, (_, i) => {
+    const near = i < 30 ? [440, 1130, 90] : i < 60 ? [545, 1170, 130] : [1470, 480, 160];
+    return { x: near[0] + (Math.random() - 0.5) * near[2], y: near[1] - Math.random() * near[2], r: 2 + Math.random() * 3.5, p: Math.random() * 7 };
+  });
+
+  const glow = (ctx, [x, y], radius, rgb, strength) => {
+    const r = radius * scale;
+    const fill = ctx.createRadialGradient(x, y, 0, x, y, r);
+    fill.addColorStop(0, `rgba(${rgb},${strength})`);
+    fill.addColorStop(0.55, `rgba(${rgb},${strength * 0.6})`);
+    fill.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+
+  const frame = (now) => {
+    shown += (walk - shown) * 0.12;
+    const t = now / 1000;
+    const since = poweredAt < 0 ? -1 : Math.max(0, now - poweredAt) / 1000; // a frame can be stamped just before the tap
+    // the light stutters twice before it holds
+    const lit = since < 0 ? 0 : since < 0.12 || (since > 0.28 && since < 0.4) ? 0.8 : since < 0.55 ? 0.1 : Math.min(1, (since - 0.55) * 3);
+
+    const sky = g.createLinearGradient(0, 0, 0, canvas.height * 0.75);
+    sky.addColorStop(0, '#1b2150'); sky.addColorStop(0.65, '#6a3f6e'); sky.addColorStop(1, '#d9785a');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+
+    const camera = START + (END - START) * shown;
+    const drawLayer = ({ c, depth }) => g.drawImage(c, (viewW / 2 - camera * depth - 450) * scale, 0, WIDTH * scale, WORLD_H * scale);
+    drawLayer(layers[0]);
+    drawLayer(layers[1]);
+
+    // the ball: stopped mid-air, and falls once time moves
+    const fall = since < 0.6 ? 0 : since - 0.6;
+    const ballY = Math.min(GROUND + 90, 960 + 520 * fall * fall) - (fall > 0.75 ? Math.abs(Math.sin((fall - 0.75) * 6)) * 130 / (1 + (fall - 0.75) * 2) : 0);
+    const [bx, by] = toScreen(1215, ballY);
+    g.fillStyle = '#f4efe4'; g.beginPath(); g.arc(bx, by, 30 * scale, 0, 7); g.fill();
+    g.fillStyle = '#26222a'; g.beginPath(); g.arc(bx, by, 11 * scale, 0, 7); g.fill();
+    drawLayer(layers[2]);
+
+    // darkness, with holes wherever something still gives light
+    if (lit < 1) {
+      d.globalCompositeOperation = 'source-over';
+      d.clearRect(0, 0, dark.width, dark.height);
+      d.fillStyle = `rgba(6,9,28,${0.93 * (1 - lit)})`;
+      d.fillRect(0, 0, dark.width, dark.height);
+      d.globalCompositeOperation = 'destination-out';
+      const flicker = calm ? 1 : 0.93 + Math.sin(t * 11) * 0.04 + Math.sin(t * 23) * 0.03;
+      glow(d, toScreen(545, 1190), 330 * flicker, '0,0,0', 1);
+      glow(d, toScreen(872, 1112), 120 * flicker, '0,0,0', 0.95);
+      glow(d, toScreen(2108, 1172), 150, '0,0,0', 0.95);
+      if (torch) glow(d, torch, 250, '0,0,0', 1);
+      g.drawImage(dark, 0, 0);
+      g.globalCompositeOperation = 'lighter';
+      glow(g, toScreen(545, 1190), 240 * flicker, '255,150,50', 0.22 * (1 - lit));
+      glow(g, toScreen(872, 1112), 80 * flicker, '255,170,60', 0.25 * (1 - lit));
+      glow(g, toScreen(2108, 1172), 100, '140,200,255', 0.2 * (1 - lit));
+      if (torch) glow(g, torch, 190, '255,230,170', 0.1 * (1 - lit));
+      g.globalCompositeOperation = 'source-over';
+    }
+    if (lit > 0) { g.globalCompositeOperation = 'lighter'; glow(g, toScreen(1470, 455), 520, '255,220,140', 0.4 * lit); g.globalCompositeOperation = 'source-over'; }
+
+    const alive = calm ? 0 : Math.max(0, Math.min(1, since - 0.6));
+    g.fillStyle = 'rgba(255,214,140,.85)';
+    for (const m of motes) {
+      const [x, y] = toScreen(m.x + Math.sin(t * 3 + m.p) * 26 * alive, m.y + Math.cos(t * 4 + m.p) * 22 * alive);
+      g.beginPath(); g.arc(x, y, m.r * scale, 0, 7); g.fill();
+    }
+
+    if (since >= 0) {
+      const s = 7 + Math.floor(Math.max(0, since - 0.6));
+      clock.textContent = `19:${String(14 + Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    } else {
+      // name whatever the torch is resting on
+      const found = torch && spots.find((spot) => { const [x, y] = toScreen(spot.x, spot.y); return Math.hypot(x - torch[0], y - torch[1]) < 150 * scale; });
+      caption.hidden = !found;
+      if (found) {
+        if (caption.textContent !== found.text) {
+          caption.textContent = found.text;
+          found.href ? caption.setAttribute('href', found.href) : caption.removeAttribute('href');
+        }
+      }
+      hint.hidden = shown > 0.04;
+      power.hidden = shown < 0.9;
+    }
+    if (since >= 0) hint.hidden = false;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+</script>
