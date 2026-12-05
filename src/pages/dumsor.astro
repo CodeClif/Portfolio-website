@@ -1,0 +1,65 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const base = import.meta.env.BASE_URL;
+---
+<BaseLayout title="Dumsor, 19:14:07" description="A kelewele stand in Accra, frozen the second the light went off." immersive={true}>
+  <div class="dumsor">
+    <canvas id="street" aria-label="A kelewele stand at night. Swipe up to move closer, touch to shine a torch."></canvas>
+    <a class="home" href={base}>← Clif Code</a>
+    <div class="title" id="title"><p>19:14:07</p><p>Then the light went off.</p></div>
+    <p class="hint" id="hint" hidden>Swipe up · touch to shine</p>
+    <button class="power" id="power" type="button" hidden>Bring the light back</button>
+  </div>
+</BaseLayout>
+
+<style>
+  :global(body:has(.dumsor)) { margin: 0; overflow: hidden; background: #000; }
+  .dumsor { position: fixed; inset: 0; color: #f4ecdc; font-family: Georgia, serif; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .home { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; font-size: .85rem; color: inherit; text-decoration: none; opacity: .7; }
+  .title { position: absolute; inset: 38% 0 auto; text-align: center; pointer-events: none; transition: opacity 1.2s; }
+  .title p { margin: 0 0 10px; letter-spacing: .3em; }
+  .title p + p { font-style: italic; letter-spacing: .02em; font-size: .9rem; opacity: .7; }
+  .title.gone { opacity: 0; }
+  .hint, .power { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(30px, env(safe-area-inset-bottom)); margin: 0; white-space: nowrap; font-size: .9rem; }
+  .power { border: 1px solid currentColor; border-radius: 999px; padding: 12px 22px; background: rgba(0, 0, 0, .55); color: inherit; font-family: inherit; cursor: pointer; }
+  [hidden] { display: none; }
+</style>
+
+<script>
+  import { startDumsor } from '../scripts/dumsor-scene.js';
+  import { createDumsorSound } from '../scripts/dumsor-sound.js';
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('street'), title = $('title'), hint = $('hint'), power = $('power');
+  const sound = createDumsorSound();
+  const scene = startDumsor(canvas);
+
+  if (!scene) {
+    title.textContent = 'This needs WebGL, which your browser has turned off.';
+  } else {
+    let last = null, restored = false;
+    const aim = (e) => {
+      const r = canvas.getBoundingClientRect();
+      scene.aim(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    };
+    canvas.addEventListener('pointerdown', (e) => { sound.start(); canvas.setPointerCapture(e.pointerId); last = e.clientY; aim(e); });
+    canvas.addEventListener('pointermove', (e) => {
+      if (last != null) { scene.walkBy((last - e.clientY) / (innerHeight * 2.4)); last = e.clientY; aim(e); }
+      else if (e.pointerType === 'mouse') aim(e);
+    });
+    for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { last = null; });
+    canvas.addEventListener('wheel', (e) => scene.walkBy(e.deltaY / 3500), { passive: true });
+    addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') scene.walkBy(0.1);
+      if (e.key === 'ArrowUp') scene.walkBy(-0.1);
+    });
+    power.addEventListener('click', () => { restored = true; sound.start(); sound.powerBack(); scene.powerBack(); power.hidden = true; });
+    scene.onFrame = ({ age, progress }) => {
+      title.classList.toggle('gone', age > 3);
+      hint.hidden = age < 6 || progress > 0.04 || restored;
+      power.hidden = restored || progress < 0.9;
+    };
+  }
+</script>
