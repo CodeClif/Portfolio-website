@@ -22,13 +22,13 @@ export function buildTown(scene) {
   };
 
   // land, beach and roads
-  ground.add(box(ISLAND * 2 + 6, 2, ISLAND * 2 + 6), '#e9d29a', 0, -1.15, 0);
-  ground.add(box(ISLAND * 2, 2, ISLAND * 2), '#9bc46a', 0, -1, 0);
+  ground.add(box(ISLAND * 2 + 6, 2, ISLAND * 2 + 6), '#f0b878', 0, -1.15, 0);
+  ground.add(box(ISLAND * 2, 2, ISLAND * 2), '#e8a04e', 0, -1, 0);
   for (const at of [-40, 0, 40]) {
     const across = at === 0 ? 0.012 : 0.02;
-    ground.add(box(12.4, 0.02, 92.4), '#d8d3c4', at, 0.005, 0);
+    ground.add(box(12.4, 0.02, 92.4), '#e9b79a', at, 0.005, 0);
     ground.add(box(92.4, 0.02, 12.4), '#d8d3c4', 0, 0.006, at);
-    ground.add(box(9, 0.02, 89), '#55585f', at, 0.02 + across, 0);
+    ground.add(box(9, 0.02, 89), '#6d5578', at, 0.02 + across, 0);
     ground.add(box(89, 0.02, 9), '#55585f', 0, 0.018 + across, at);
     for (let s = -36; s <= 36; s += 6) {
       if (Math.abs(s) < 7 || Math.abs(Math.abs(s) - 40) < 7) continue;

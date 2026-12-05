@@ -3,6 +3,8 @@ import { buildTown, ISLAND } from './town.js';
 import { glow } from './kit.js';
 import { loadModels } from './models.js';
 import { createSound } from './sound.js';
+import { buildScenery } from './scenery.js';
+import { CARS, buildCar } from './cars.js';
 import { places } from '../../data/drive-places.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,19 +37,21 @@ export function startDrive() {
   scene.background = new THREE.Color();
   scene.fog = new THREE.Fog(0xffffff, 120, 260);
   const camera = new THREE.PerspectiveCamera(36, 1, 1, 400);
-  const sky = new THREE.HemisphereLight(0xdcefff, 0x8a7a55, 1.5);
-  const sun = new THREE.DirectionalLight(0xfff0d6, 2);
-  sun.position.set(45, 80, 35);
+  const sky = new THREE.HemisphereLight(0xbfaaff, 0xb0603a, 1.5);
+  const sun = new THREE.DirectionalLight(0xffb066, 2.3);
+  sun.position.set(70, 52, 30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 220 });
   sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04;
   scene.add(sky, sun);
 
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshLambertMaterial({ color: '#3fb0cf' }));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshLambertMaterial({ color: '#2fa6b8' }));
   sea.rotation.x = -Math.PI / 2; sea.position.y = -1.2;
   scene.add(sea);
   const town = buildTown(scene);
+  const weak = (navigator.hardwareConcurrency || 4) < 4 || navigator.connection?.saveData;
+  buildScenery(scene, town, weak);
   renderer.shadowMap.needsUpdate = true;
 
   // ---- the taxi: a stand-in until the real one arrives ----
@@ -60,9 +64,33 @@ export function startDrive() {
   const flat = (material, w, d, y) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material); m.rotation.x = -Math.PI / 2; m.position.y = y; return m; };
   const shadow = flat(glow('rgba(0,0,0,.45)'), 3.4, 4.6, 0.08);
   scene.add(body, shadow);
-  let wheels = [];
+  let wheels = [], top = 23, floats = false, taxi = null, chosen = 'taxi';
+  try { chosen = localStorage.getItem('clif-drive-car') || 'taxi'; } catch { /* private mode */ }
+  const garage = $('garage');
+  function pick(id) {
+    const spec = CARS.find((c) => c.id === id && found.size >= c.need) || CARS[0];
+    chosen = spec.id; top = spec.speed;
+    const next = spec.id === 'taxi' ? { body: taxi?.taxi || stand, wheels: taxi?.wheels || [], floats: false } : buildCar(spec.id);
+    next.body.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    tilt.clear(); tilt.add(next.body);
+    wheels = next.wheels; floats = next.floats;
+    try { localStorage.setItem('clif-drive-car', chosen); } catch { /* private mode */ }
+    showGarage();
+  }
+  function showGarage() {
+    garage.replaceChildren(...CARS.map((c) => {
+      const b = document.createElement('button');
+      const open = found.size >= c.need;
+      b.type = 'button'; b.disabled = !open;
+      b.textContent = open ? c.name : `${c.name} · find ${c.need}`;
+      b.setAttribute('aria-pressed', String(c.id === chosen));
+      b.addEventListener('click', () => { pick(c.id); list.hidden = true; count.setAttribute('aria-expanded', 'false'); sound.wake(); sound.found(); });
+      return b;
+    }));
+  }
   loadModels(`${base}drive/town-v1.glb`, scene, town).then((m) => {
-    tilt.remove(stand); tilt.add(m.taxi); wheels = m.wheels;
+    taxi = m;
+    pick(chosen);
     renderer.shadowMap.needsUpdate = true;
     root.dataset.ready = 'true';
     keepForOffline();
@@ -76,13 +104,13 @@ export function startDrive() {
   scene.add(pools);
   const hour = new Date().getUTCHours() + new Date().getUTCMinutes() / 60;
   const clock = new URLSearchParams(location.search).has('night') || hour >= 18.4 || hour < 5.8 ? 1 : hour >= 16.8 ? (hour - 16.8) / 1.6 * 0.55 : 0;
-  const day = new THREE.Color('#a9dcf0'), dusk = new THREE.Color('#f3a96b'), night = new THREE.Color('#0d1430');
+  const day = new THREE.Color('#f3a8b8'), dusk = new THREE.Color('#c0609a'), night = new THREE.Color('#17133a');
   let dark = clock, powerCut = false;
   const light = (n) => {
     n < 0.5 ? scene.background.lerpColors(day, dusk, n * 2) : scene.background.lerpColors(dusk, night, (n - 0.5) * 2);
     scene.fog.color.copy(scene.background);
     sky.intensity = 1.5 - n * 1.1;
-    sun.intensity = 2 - n * 1.75;
+    sun.intensity = 2.3 - n * 2;
     headlights.visible = n > 0.35; headlights.material.opacity = n;
     pools.visible = n > 0.35 && !powerCut; pools.material.opacity = n;
   };
@@ -125,6 +153,36 @@ export function startDrive() {
     sound.mute(on);
   });
 
+  pick(chosen);
+
+  // tap the car to hop; two fingers zoom
+  let zoomBy = 1, pinch = 0, tap = null;
+  const fingers = new Map();
+  const ray = new THREE.Raycaster();
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  canvas.addEventListener('pointerdown', (e) => {
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (fingers.size === 2) { pinch = spread(); input.x = input.z = 0; stick.hidden = true; finger = null; }
+    tap = { x: e.clientX, y: e.clientY, at: performance.now() };
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (fingers.size === 2 && pinch) { const now = spread(); zoomBy = THREE.MathUtils.clamp(zoomBy * pinch / (now || pinch), 0.6, 1.7); pinch = now; }
+  });
+  const gone = (e) => {
+    fingers.delete(e.pointerId);
+    if (!tap || e.type !== 'pointerup' || performance.now() - tap.at > 250 || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) return;
+    const box = canvas.getBoundingClientRect();
+    ray.setFromCamera({ x: (e.clientX - box.left) / box.width * 2 - 1, y: -(e.clientY - box.top) / box.height * 2 + 1 }, camera);
+    if (ray.ray.distanceSqToPoint(body.position) < 9 && car.y < 0.05) { car.vy = 11; sound.found(); }
+  };
+  canvas.addEventListener('pointerup', gone);
+  canvas.addEventListener('pointercancel', gone);
+  // stop the browser selecting or magnifying the page while a finger drags
+  for (const type of ['touchstart', 'touchmove']) canvas.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  for (const type of ['selectstart', 'contextmenu', 'dblclick']) root.addEventListener(type, (e) => e.preventDefault());
+
   // ---- stops ----
   const card = $('card');
   let here = null;
@@ -142,6 +200,9 @@ export function startDrive() {
     card.querySelector('span').textContent = p.line;
     if (!found.has(p.id)) {
       found.add(p.id); store.set(found); tally(); sound.found(); burst();
+      showGarage();
+      const won = CARS.find((c) => c.need === found.size);
+      if (won) { $('saved').textContent = `${won.name} unlocked. Tap ${found.size} / ${places.length}.`; setTimeout(() => { $('saved').textContent = ''; }, 4500); }
       if (found.size === places.length) for (let i = 1; i < 6; i++) setTimeout(burst, i * 350);
     }
   };
@@ -187,7 +248,7 @@ export function startDrive() {
         turn = THREE.MathUtils.clamp(off * 4, -1, 1);
         const rate = 3.3 * Math.min(1, 0.3 + Math.abs(forward) / 9);
         car.heading += Math.sign(off) * Math.min(Math.abs(off), rate * dt);
-        const target = back ? -8 * push : 23 * push * Math.max(0.4, Math.cos(off));
+        const target = back ? -8 * push : top * push * Math.max(0.4, Math.cos(off));
         forward += THREE.MathUtils.clamp(target - forward, -34 * dt, 19 * dt);
       } else forward *= Math.exp(-1.6 * dt);
       side *= Math.exp(-5.5 * dt); // a little slide in the corners
@@ -215,7 +276,7 @@ export function startDrive() {
     }
     car.speed = Math.hypot(car.vx, car.vz);
     if (!sunk && Math.abs(car.x) < ISLAND - 8 && Math.abs(car.z) < ISLAND - 8 && car.speed < 12) safe = [car.x, car.z];
-    body.position.set(car.x, car.y, car.z);
+    body.position.set(car.x, car.y + (floats ? Math.sin(performance.now() / 300) * 0.15 : 0), car.z);
     body.rotation.y = car.heading;
     shadow.position.set(car.x, 0.08, car.z);
     shadow.rotation.z = car.heading;
@@ -311,7 +372,7 @@ export function startDrive() {
     }
 
     lookAt.lerp(new THREE.Vector3(car.x + car.vx * 0.28, car.y * 0.3, car.z + car.vz * 0.28 - 2), 1 - Math.exp(-5 * dt));
-    const zoom = reach * (1 + car.speed * 0.008);
+    const zoom = reach * zoomBy * (1 + car.speed * 0.008);
     camera.position.set(lookAt.x, lookAt.y + 31 * zoom, lookAt.z + 27 * zoom);
     camera.lookAt(lookAt);
     renderer.render(scene, camera);
