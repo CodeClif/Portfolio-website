@@ -25,7 +25,7 @@ sub(areas, "if(child.name.startsWith(name))\n                    this[name] = ne
     "if(child.name.startsWith(name))\n                {\n                    personalize(child)\n                    this[name] = new AreaClass(child)\n                }")
 
 social = 'Game/World/Areas/SocialArea.js'
-sub(social, "        this.setFans()\n        this.setOnlyFans()\n        this.setStatue()", "        this.statue = {}\n        this.fans = { visibleCount: 0, instancedGroup: {} }")
+sub(social, "        this.setFans()\n        this.setOnlyFans()\n        this.setStatue()", "        this.statue = { down: true }\n        this.fans = { visibleCount: 0, instancedGroup: {}, objects: [] }")
 sub(social, "const angle = i * Math.PI / (socialData.length - 1)", "const angle = link.slot * Math.PI / 7")
 
 projects = 'Game/World/Areas/ProjectsArea.js'
@@ -100,3 +100,21 @@ sub('Game/Game.js', "this.overlay = new Overlay()\n", "this.overlay = new Overla
 # keep the world on the phone after the first visit
 shutil.copy(overlay / 'offline.js', src / 'offline.js')
 sub('index.js', "import ", "import './offline.js'\nimport ")
+
+# few files: the free IPFS host counts each one, so the world must stay small to live on the site.
+# The flags belong to the leaderboard, which is hidden here.
+sub('Game/InputFlag.js', "for(const _country of countriesData)", "for(const _country of [])")
+p = src / 'index.html'
+s, n = re.subn(r' src="ui/flags/fr\.webp"', '', p.read_text())
+assert n == 2
+p.write_text(s)
+shutil.rmtree(static / 'ui/flags')
+# phones only need the woff2 fonts
+p = src / 'style/fonts.styl'
+s, n = re.subn(r",\n\s*url\('[^']*\.woff'\) format\('woff'\),\n\s*url\('[^']*\.ttf'\) format\('truetype'\)", '', p.read_text())
+assert n >= 3
+p.write_text(s)
+assert not re.search(r"\.(woff|ttf|eot)'", s)
+for pattern in ('fonts/*.eot', 'fonts/*.woff', 'fonts/*.ttf', '*/README.md'):
+    for f in static.glob(pattern):
+        f.unlink()

@@ -1,7 +1,8 @@
-// Keeps a copy of what a visitor has seen, so it opens at once next time, even
-// on a weak or dead connection. A saved page is shown first and refreshed in the
-// background, so an update appears on the following visit.
-const PAGES = 'clif-pages-v1';
+// Keeps a copy of what a visitor has seen, so it still opens on a weak or dead
+// connection. The newest page is shown when the network answers quickly; if it
+// does not, the saved copy is shown and refreshed in the background.
+const PAGES = 'clif-pages-v2';
+const PATIENCE = 2500; // how long to wait for the network before using the saved page
 const FILES = 'clif-files-v1';
 const MAX_FILES = 60;
 const home = new URL(self.registration.scope);
@@ -17,11 +18,21 @@ async function savePage(url, response) {
   await (await caches.open(PAGES)).put(url, copy);
 }
 
+// the page as soon as it arrives, and separately the moment it has been saved
+function load(url) {
+  let saving;
+  const response = fetch(url, { cache: 'no-cache' }).then((arrived) => {
+    if (arrived.ok && arrived.headers.get('content-type')?.includes('text/html')) {
+      saving = savePage(url, arrived.clone()).catch(() => {});
+    }
+    return arrived;
+  });
+  return { response, done: response.then(() => saving) };
+}
+
 async function refresh(url) {
-  const response = await fetch(url, { cache: 'no-cache' });
-  if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
-    await savePage(url, response.clone()).catch(() => {});
-  }
+  const { response, done } = load(url);
+  await done;
   return response;
 }
 
@@ -43,7 +54,10 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  await caches.delete('clif-pages-v1'); // pages saved the old way could stay out of date
+  await self.clients.claim();
+})()));
 
 // a page that plays offline hands over everything it loaded, and hears back when it is all saved
 async function keep(urls, page) {
@@ -72,9 +86,14 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     const page = url.origin + url.pathname;
-    const fresh = refresh(page);
-    event.waitUntil(fresh.catch(() => {}));
-    event.respondWith(caches.match(page).then((saved) => saved || fresh));
+    const { response, done } = load(page);
+    event.waitUntil(done.catch(() => {}));
+    event.respondWith((async () => {
+      const saved = await caches.match(page);
+      if (!saved) return response;
+      const newest = response.then((arrived) => (arrived.ok ? arrived : saved), () => saved);
+      return Promise.race([newest, new Promise((resolve) => setTimeout(resolve, PATIENCE, saved))]);
+    })());
   } else if (url.pathname.endsWith('/notes-index.json')) {
     // the search text: saved copy first, refreshed behind it
     const fresh = fetch(request, { cache: 'no-cache' }).then(async (response) => {
