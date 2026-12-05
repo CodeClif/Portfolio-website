@@ -162,6 +162,26 @@ const nav = [
       }
     })();
   </script>
+  <script is:inline define:vars={{ base }}>
+    // save pages on the phone for instant return visits (see public/sw.js)
+    if ('serviceWorker' in navigator) {
+      const root = base.endsWith('/') ? base : base + '/';
+      addEventListener('load', () => navigator.serviceWorker.register(root + 'sw.js', { scope: root })
+        .then(() => navigator.serviceWorker.ready)
+        // the page they landed on loaded before the worker could see it, so save it too
+        .then((worker) => { if (!navigator.connection?.saveData) worker.active?.postMessage({ prefetch: location.origin + location.pathname }); })
+        .catch(() => {}));
+      const warm = (event) => {
+        const link = event.target.closest?.('a[href]');
+        if (link && link.origin === location.origin && !navigator.connection?.saveData) {
+          navigator.serviceWorker.controller?.postMessage({ prefetch: link.href.split('#')[0] });
+        }
+      };
+      addEventListener('touchstart', warm, { passive: true });
+      addEventListener('mouseover', warm, { passive: true });
+    }
+  </script>
+
   <script>
     import { pullableTagline, pullableArticle } from '../scripts/text-string.js';
     const typed = document.getElementById('heroTaglineTyped');
