@@ -1,0 +1,13 @@
+name = "clif-ask"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+# each visitor: 6 questions a minute
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 6, period = 60 }

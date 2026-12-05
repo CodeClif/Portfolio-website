@@ -2,12 +2,14 @@
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
 <div class="ask" data-base={base}>
-  <input type="search" id="askInput" placeholder="Ask my notes…" aria-label="Ask my notes" autocomplete="off" enterkeyhint="search" />
+  <input type="search" id="askInput" placeholder="Ask me anything…" aria-label="Ask me anything" autocomplete="off" enterkeyhint="search" />
+  <p id="askReply" aria-live="polite" hidden></p>
   <ul id="askAnswers" aria-live="polite"></ul>
 </div>
 
 <script>
   import { buildSearch } from '../lib/note-search.js';
+  import { ASK_URL } from '../data/ask.js';
 
   const base = (document.querySelector('.ask') as HTMLElement).dataset.base!;
   const input = document.getElementById('askInput') as HTMLInputElement;
@@ -23,7 +25,31 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 
   const line = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
 
+  // pressing search asks the AI; if it can't be reached, the matching notes below still stand
+  const reply = document.getElementById('askReply')!;
+  let asking: AbortController | undefined;
+  async function askAI() {
+    const question = input.value.trim();
+    asking?.abort();
+    if (question.length < 3) return;
+    const mine = asking = new AbortController();
+    const timer = setTimeout(() => mine.abort(), 25000);
+    reply.hidden = false;
+    reply.textContent = 'Thinking…';
+    try {
+      const response = await fetch(ASK_URL, { method: 'POST', body: JSON.stringify({ question }), signal: mine.signal });
+      const data = await response.json();
+      if (!data.answer) throw new Error();
+      if (mine === asking) reply.textContent = data.answer;
+    } catch {
+      if (mine === asking) reply.textContent = navigator.onLine ? 'The AI can’t answer right now. Here is what my notes say.' : 'You’re offline. Here is what my notes say.';
+    } finally { clearTimeout(timer); }
+  }
+
   async function answer() {
+    asking?.abort();
+    asking = undefined;
+    reply.hidden = true;
     const question = input.value.trim();
     latest.hidden = question.length > 2;
     if (question.length < 3) { list.replaceChildren(); return; }
@@ -37,12 +63,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
       link.href = base + f.href;
       item.append(line('p', `“${f.quote}”`), link);
       return item;
-    }) : [line('li', 'I haven’t written about that yet.')]));
+    }) : [line('li', 'No note matches. Press search to ask the AI.')]));
   }
 
   input.addEventListener('focus', () => load().catch(() => {}), { once: true });
   input.addEventListener('input', answer);
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { input.blur(); askAI(); } });
   if (input.value) answer(); // coming back with the box still filled
 </script>
 
@@ -51,6 +77,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   .ask input { width: 100%; max-width: 720px; font: inherit; font-size: 1.05rem; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 8px 0; -webkit-appearance: none; }
   .ask input:focus { outline: none; border-bottom-color: var(--link); }
   .ask ul { list-style: none; margin: 0; padding: 0; max-width: 720px; }
+  .ask #askReply { max-width: 720px; margin: 22px 0 0; white-space: pre-wrap; line-height: 1.65; color: var(--text); }
   .ask li { margin-top: 28px; }
   .ask li p { margin: 0 0 6px; line-height: 1.6; color: var(--article); }
   .ask li a { font-size: .92rem; font-weight: 650; }
