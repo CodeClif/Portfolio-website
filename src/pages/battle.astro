@@ -1,0 +1,69 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<BaseLayout title="Battle" description="Paint two armies and watch them fight." immersive={true}>
+  <div class="war" data-base={base}>
+    <canvas id="field" aria-label="Battlefield. Drag to paint fighters, red on the left and blue on the right."></canvas>
+    <a class="round back" href={base} aria-label="Back to Clif Code">←</a>
+    <p class="teams"><span id="red">Red 0</span><span id="blue">Blue 0</span></p>
+    <div class="tools">
+      <button class="round" id="erase" type="button" aria-label="Eraser" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16 14 6l6 6-8 8H8zM9 11l6 6M12 20h8"/></svg></button>
+      <button class="round" id="clear" type="button" aria-label="Clear everything"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
+      <button class="round" id="pause" type="button" aria-label="Pause" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
+      <button class="round" id="mute" type="button" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 10h4l5-4v12l-5-4H4zM16 9c2 2 2 4 0 6"/></svg></button>
+    </div>
+    <p class="status" id="status">Loading fighters…</p>
+    <div class="dock" id="dock">
+      <ul class="tally" id="tally"></ul>
+      <button class="go" id="go" type="button" hidden>Start</button>
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <div class="units" id="units"></div>
+    </div>
+    <div class="result" id="result" hidden>
+      <h2 id="verdict"></h2>
+      <p><button class="go" id="again" type="button">New battle</button><button class="plain" id="more" type="button">Stats</button></p>
+      <ul id="stats" hidden></ul>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { startBattle } from '../scripts/battle/main.js';
+  startBattle();
+</script>
+
+<style is:global>
+  .war { position: fixed; inset: 0; overflow: hidden; background: #f7f5ef; color: #1d1d1f; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .war #field { display: block; width: 100%; height: 100%; touch-action: none; }
+  .war button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; color: inherit; background: none; padding: 0; }
+  .war [hidden] { display: none !important; }
+  .war .round { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.16); text-decoration: none; color: #1d1d1f; }
+  .war .round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .war .round[aria-pressed=true] { background: #1d1d1f; color: #fff; }
+  .war .back { position: absolute; left: 12px; top: max(10px, env(safe-area-inset-top)); }
+  .war .tools { position: absolute; right: 12px; top: max(10px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 9px; }
+  .war .teams { position: absolute; left: 0; right: 0; top: max(18px, env(safe-area-inset-top)); margin: 0; display: flex; justify-content: center; gap: 10px; font-size: .8rem; font-weight: 700; pointer-events: none; }
+  .war .teams span { background: #fff; border-radius: 99px; padding: 4px 12px; box-shadow: 0 1px 5px rgba(0,0,0,.12); }
+  .war #red { color: #d93522; }
+  .war #blue { color: #2262d6; }
+  .war .status { position: absolute; left: 50px; right: 50px; top: 36%; margin: 0; text-align: center; font-weight: 600; color: #77746b; pointer-events: none; }
+  .war .dock { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; box-shadow: 0 -2px 14px rgba(0,0,0,.08); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .war .tally { position: absolute; left: 10px; bottom: calc(100% + 8px); margin: 0; padding: 0; list-style: none; font-size: .72rem; font-weight: 700; pointer-events: none; }
+  .war .tally li { margin: 0; }
+  .war .dock > .go { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); }
+  .war .go { background: #e8412f; color: #fff; font-weight: 800; border-radius: 99px; padding: 11px 30px; box-shadow: 0 3px 0 #9d2517; }
+  .war .tabs { display: flex; gap: 4px; justify-content: center; padding: 7px 8px 2px; }
+  .war .tabs button { font-size: .78rem; font-weight: 700; color: #8b887f; padding: 4px 12px; border-radius: 99px; }
+  .war .tabs button[aria-selected=true] { background: #eceae3; color: #1d1d1f; }
+  .war .units { display: flex; gap: 4px; padding: 4px 8px 0; overflow-x: auto; height: 64px; justify-content: safe center; align-items: center; font-size: .8rem; }
+  .war .units button { flex: 0 0 58px; display: flex; flex-direction: column; align-items: center; border-radius: 12px; font-size: .6rem; font-weight: 600; padding: 2px 0 3px; border: 2px solid transparent; white-space: nowrap; }
+  .war .units button[aria-pressed=true] { border-color: #2f72e8; background: #eef4ff; }
+  .war .units canvas { width: 40px; height: 40px; }
+  .war .result { position: absolute; left: 20px; right: 20px; top: 30%; text-align: center; }
+  .war .result h2 { margin: 0 0 12px; font-size: 1.9rem; font-weight: 900; text-shadow: 0 0 6px #fff, 0 0 12px #fff; }
+  .war .result p { display: flex; justify-content: center; gap: 10px; margin: 0; }
+  .war .plain { background: #fff !important; border-radius: 99px; padding: 11px 24px; font-weight: 800; box-shadow: 0 3px 0 #c9c6bd; }
+  .war .result .go { background: #e8412f; padding: 11px 24px; }
+  .war .result ul { list-style: none; margin: 14px auto 0; padding: 12px; max-width: 260px; background: #fff; border-radius: 14px; font-size: .85rem; font-weight: 700; }
+</style>

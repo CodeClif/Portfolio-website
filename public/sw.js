@@ -70,6 +70,9 @@ self.addEventListener('fetch', (event) => {
     });
     event.waitUntil(fresh.catch(() => {}));
     event.respondWith(caches.match(request).then((saved) => saved || fresh));
+  } else if (url.pathname.includes('/battle/') && url.pathname.endsWith('.glb')) {
+    // the 3D fighters: download once, then keep
+    event.respondWith(file(request));
   } else if (url.pathname.includes('/_astro/') && !url.pathname.endsWith('.m4a')) {
     event.respondWith(file(request));
   }
