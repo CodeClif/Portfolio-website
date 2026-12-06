@@ -44,5 +44,12 @@ const { page } = Astro.props;
       </section>
     )}
     {page.items && <ul class="simple-list">{page.items.map((item)=><li>{item.date && <time>{item.date}</time>}<a href={item.href?url(item.href):'#'}>{item.title}</a>{item.desc && <p>{item.desc}</p>}</li>)}</ul>}
+    {page.slug === 'about' && <section class="page-section" id="cv" aria-labelledby="about-cv-title">
+      <h2 id="about-cv-title">CV</h2>
+      <p>My experience, technical skills, and selected projects, with screenshots and notes on how I built them.</p>
+      <div class="about-links">
+        <a href={url('cv')}>View my CV</a>
+      </div>
+    </section>}
   </section>
 </BaseLayout>
