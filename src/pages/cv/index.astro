@@ -3,13 +3,23 @@ import cv from '../../data/living-cv.json';
 import pumply from '../../assets/cv/pumply.webp';
 import sbtrees from '../../assets/cv/sbtrees.webp';
 import wedding from '../../assets/cv/wedding-inbox.webp';
+import dwapage from '../../assets/cv/dwapage.webp';
+import forecast from '../../assets/cv/forecast.webp';
+import luluju from '../../assets/cv/luluju-foods.webp';
 const previews = {
+  dwapage: { image: dwapage, caption: 'Sample DwaPage storefront', map: false, alt: 'DwaPage demo storefront for Auntie Esi’s Kitchen with menu items and prices.' },
+  forecast: { image: forecast, caption: 'Sample markets in the play-credit prototype', map: false, alt: 'Forecast’s design preview showing sample events and their estimated probabilities.' },
+  'luluju-foods': { image: luluju, caption: 'Luluju’s live lunch-menu site', map: false, alt: 'Luluju Foods’ weekday lunch menu with a meal photograph and WhatsApp ordering.' },
   pumply: { image: pumply, caption: 'Fuel discovery map', map: true, alt: 'Pumply showing fuel stations and prices on the Accra map.' },
   sbtrees: { image: sbtrees, caption: 'Public school map', map: true, alt: 'Schools Beyond Trees showing school locations on the Ghana map.' },
   'wedding-inbox': { image: wedding, caption: 'Guest upload demo', map: false, alt: 'Wedding Inbox demo showing the welcome screen and the guest photo and video upload button.' },
 };
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const sections = [['about','About'],['experience','Selected work'],['employment','Experience'],['skills','Technical skills'],['education','Education']];
+const sections = [['about','About'],['experience','Selected work'],['client-work','Client work'],['employment','Experience'],['skills','Technical skills'],['education','Education']];
+const workSections = [
+  { id: 'experience', title: 'Selected work', items: cv.projects },
+  { id: 'client-work', title: 'Client work', items: cv.clientWork },
+];
 const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
 ---
 <!doctype html>
@@ -38,20 +48,20 @@ const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before{transition:none!important}}
 @media print{html,body{background:white!important;color:#111!important;font-size:10pt;color-scheme:light}.shell{display:block;padding:0;max-width:none}.identity{position:static;min-height:0;max-height:none;padding:0;overflow:visible}.main{padding:1.1rem 0 0}.main section{margin-bottom:1.2rem}.main p,.meta,.location,.intro,.status,.foot,details ul,.highlights,.professional-brand{color:#333!important}.entry .project-role,h1,h2,h3,.socials a,.role{color:#111!important}.entry{display:block;margin:0;padding:.4rem 0;break-inside:avoid;border:0}.project{break-inside:avoid;padding:.5rem 0}.tags li{background:none;color:#222;border:1px solid #ccc;padding:.1rem .35rem}.topline,.nav,.actions,.offline-msg,.skip,.foot,details,.project-preview{display:none!important}.identity-footer{padding-top:.3rem}.socials{gap:1rem}.socials a{min-height:0}.socials svg{display:none}.socials a::after{content:" (" attr(href) ")";font-size:8pt}.eyebrow{color:#111;margin-bottom:.5rem}.role{font-size:14pt}h1{font-size:30pt}.location{margin-bottom:.3rem}.intro{max-width:none}.text-link{color:#111}.main p{margin-bottom:.5rem}@page{margin:15mm}}
 /* Selected work uses the full reading column rather than thumbnail sidebars. */
-#experience .entries{gap:2.5rem}
-#experience .project-entry{display:block;border-top:1px solid var(--line);padding:1.45rem 0 0}
+.work-section .entries{gap:2.5rem}
+.work-section .project-entry{display:block;border-top:1px solid var(--line);padding:1.45rem 0 0}
 .project-kicker{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.5rem;color:var(--muted);font-size:.72rem;letter-spacing:.105em;text-transform:uppercase;font-weight:700}
 .project-state{padding:.14rem .55rem;border:1px solid var(--line);border-radius:99px;letter-spacing:.06em}
 .project-entry h3{font-size:clamp(1.45rem,3vw,1.9rem);letter-spacing:-.035em;line-height:1.15;margin:0 0 .45rem}
 .project-entry .project-role{margin-bottom:1rem}
-#experience .project-preview{max-width:none;margin:0 0 1.15rem}
+.work-section .project-preview{max-width:none;margin:0 0 1.15rem}
 .project-shot{display:block;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
 .project-shot img{display:block;width:100%;height:auto}
 .project-preview figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:.45rem 0 0;color:var(--muted);font-size:.78rem}
 .project-credit{display:block;font-size:.72rem}
 .project-preview figcaption a{text-decoration:underline;text-underline-offset:.2em}
-@media(max-width:480px){#experience .entries{gap:2.2rem}#experience .project-entry{padding-top:1.15rem}}
-@media print{.project-kicker{display:none}#experience .project-entry{border:0;padding:.45rem 0}.project-entry h3{font-size:13pt}.project-entry .project-role{margin-bottom:.3rem}}
+@media(max-width:480px){.work-section .entries{gap:2.2rem}.work-section .project-entry{padding-top:1.15rem}}
+@media print{.project-kicker{display:none}.work-section .project-entry{border:0;padding:.45rem 0}.project-entry h3{font-size:13pt}.project-entry .project-role{margin-bottom:.3rem}}
 </style>
 </head>
 <body>
@@ -74,12 +84,12 @@ const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
 </header>
 <main id="content" class="main">
 <section id="about"><h2 class="eyebrow">About</h2>{cv.about.map(p=><p>{p}</p>)}</section>
-<section id="experience">
-  <h2 class="eyebrow">Selected work</h2>
-  <div class="entries">{cv.projects.map((p, index) => {
+{workSections.map(({ id, title, items }) => <section id={id} class="work-section">
+  <h2 class="eyebrow">{title}</h2>
+  <div class="entries">{items.map((p, index) => {
     const preview = previews[p.id as keyof typeof previews];
     return <article class="entry project-entry" id={p.id}>
-      <div class="project-kicker"><span>Project {String(index + 1).padStart(2, '0')}</span><span class="project-state">{p.status}</span></div>
+      <div class="project-kicker"><span>{id === 'client-work' ? 'Client project' : `Project ${String(index + 1).padStart(2, '0')}`}</span><span class="project-state">{p.status}</span></div>
       <h3>{'url' in p ? <a href={p.url}>{p.title} ↗</a> : p.title}</h3>
       <p class="project-role">{p.role}</p>
       {preview && <figure class="project-preview">
@@ -92,7 +102,7 @@ const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
       <details><summary>Engineering decisions</summary><ul>{p.decisions.map(d => <li><strong>{d.title}:</strong> {d.detail}</li>)}</ul></details>
     </article>;
   })}</div>
-</section>
+</section>)}
 <section id="employment"><h2 class="eyebrow">Professional experience</h2><div class="entries">{cv.employment.map(job=><article class="entry"><span class="meta">{job.period}</span><div><h3>{job.organization}</h3><p>{job.industry}</p></div></article>)}</div></section>
 <section id="skills"><h2 class="eyebrow">Technical skills</h2><div class="skill-groups">{cv.skills.map(group=><div><h3>{group.label}</h3><ul class="tags">{group.items.map(t=><li>{t}</li>)}</ul></div>)}</div></section>
 <section id="education"><h2 class="eyebrow">Education & professional development</h2><div class="entries">{cv.education.map(study=><article class="entry"><span class="meta">{study.period}</span><div><h3>{study.program}</h3><p class="project-role">{study.institution}</p>{study.detail && <p>{study.detail}</p>}</div></article>)}</div></section>
@@ -123,20 +133,38 @@ const canonical = new URL(base + 'cv/', Astro.site ?? Astro.url.origin).href;
   print.addEventListener('click', () => window.print());
   const download = document.getElementById('download-cv');
   download.hidden = false;
-  download.addEventListener('click', () => {
-    const copy = document.documentElement.cloneNode(true);
-    copy.querySelectorAll('script').forEach(el => el.remove());
-    copy.querySelectorAll('.actions,.topline,.offline-msg').forEach(el => el.remove());
-    copy.querySelectorAll('a[href]').forEach(el => {
-      const href = el.getAttribute('href');
-      if (!href.startsWith('#')) el.href = new URL(href, location.href).href;
-    });
-    const blob = new Blob(['<!doctype html>\n', copy.outerHTML], {type:'text/html;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = 'clifford-james-cv.html';
-    document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  download.addEventListener('click', async () => {
+    download.disabled = true;
+    try {
+      const copy = document.documentElement.cloneNode(true);
+      copy.querySelectorAll('script').forEach(el => el.remove());
+      copy.querySelectorAll('.actions,.topline,.offline-msg').forEach(el => el.remove());
+      copy.querySelectorAll('a[href]').forEach(el => {
+        const href = el.getAttribute('href');
+        if (!href.startsWith('#')) el.href = new URL(href, location.href).href;
+      });
+      await Promise.all(Array.from(copy.querySelectorAll('img[data-cv-preview]'), async image => {
+        const src = new URL(image.getAttribute('src'), location.href).href;
+        image.src = src;
+        try {
+          const response = await fetch(src, { signal: AbortSignal.timeout(8000) });
+          if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return;
+          const imageFile = await response.blob();
+          image.src = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(imageFile);
+          });
+        } catch {}
+      }));
+      const blob = new Blob(['<!doctype html>\n', copy.outerHTML], {type:'text/html;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = 'clifford-james-cv.html';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } finally { download.disabled = false; }
   });
   const save = document.getElementById('save-cv');
   const msg = document.getElementById('offline-msg');

@@ -55,6 +55,36 @@
       ]
     },
     {
+      "id": "dwapage",
+      "title": "DwaPage",
+      "role": "Product & Engineering",
+      "status": "Public demo",
+      "url": "https://momo-kit.codeclif.workers.dev/",
+      "summary": "Built a storefront and booking tool for Ghanaian small businesses. Customers order from a shareable link and can pay by Mobile Money through Paystack.",
+      "technologies": [
+        "JavaScript",
+        "Cloudflare Workers",
+        "Supabase",
+        "PostgreSQL",
+        "Paystack",
+        "Telegram Bot API"
+      ],
+      "highlights": [
+        "Built a shared storefront engine with separate catalogues and order views for each business.",
+        "Connected payment confirmation to the owner’s order view and Telegram alerts."
+      ],
+      "decisions": [
+        {
+          "title": "Payment confirmation",
+          "detail": "The server checks the signed Paystack notification, amount and currency before marking a live order paid. Repeated notifications do not duplicate the payment record."
+        },
+        {
+          "title": "Public demo",
+          "detail": "The demo uses sample storefronts and simulated checkout, so readers can see the flow without making a real payment."
+        }
+      ]
+    },
+    {
       "id": "sbtrees",
       "title": "Schools Beyond Trees",
       "role": "Product & Engineering",
@@ -79,6 +109,35 @@
       "highlights": [
         "Designed a submission and review workflow that separates unapproved reports from public map records.",
         "Worked on GPS-assisted reporting, photo submissions and responsive map interactions."
+      ]
+    },
+    {
+      "id": "forecast",
+      "title": "Forecast",
+      "role": "Product & Engineering",
+      "status": "Play-credit prototype",
+      "url": "https://clifcode.eth.limo/projects/forecast/",
+      "summary": "Built a forecasting experiment for African events, including Ghana’s National Science and Maths Quiz. It runs on non-redeemable play credits, not real money.",
+      "technologies": [
+        "JavaScript",
+        "Cloudflare Workers",
+        "Supabase",
+        "PostgreSQL",
+        "Playwright"
+      ],
+      "highlights": [
+        "Designed a transaction that updates a trade, balance and ledger together, and prevents retries from creating duplicate trades.",
+        "Built a result-review queue so automated evidence collection cannot settle a market on its own."
+      ],
+      "decisions": [
+        {
+          "title": "Prices that reflect market activity",
+          "detail": "A Logarithmic Market Scoring Rule (LMSR) prices binary markets. The probability chart reads from recorded market events rather than inferred history."
+        },
+        {
+          "title": "Auditable settlement",
+          "detail": "Operators review linked evidence before resolving a market; the settlement writes its ledger changes in one transaction."
+        }
       ]
     },
     {
@@ -161,6 +220,32 @@
       "program": "Software engineering",
       "period": "2019–Present",
       "detail": "Self-directed study and practical product development."
+    }
+  ],
+  "clientWork": [
+    {
+      "id": "luluju-foods",
+      "title": "Luluju Foods Enterprise",
+      "role": "Client website · Design & Development",
+      "status": "Live client site",
+      "url": "https://luluju.food/",
+      "summary": "Built a mobile-first lunch menu for a Ghanaian catering business, with meal-specific WhatsApp ordering.",
+      "technologies": [
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "Python",
+        "Cloudflare Pages"
+      ],
+      "highlights": [
+        "Built weekday share links that show the matching meal photo and description in WhatsApp."
+      ],
+      "decisions": [
+        {
+          "title": "Time-aware sharing",
+          "detail": "The homepage follows Ghana’s local weekday. Dedicated weekday URLs stay fixed so a forwarded menu always opens the meal it advertised."
+        }
+      ]
     }
   ]
 }
