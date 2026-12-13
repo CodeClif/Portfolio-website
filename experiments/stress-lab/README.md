@@ -1,0 +1,2 @@
+# Stress Lab
+Bounded, local-only Go HTTP load testing of a synthetic service with four concurrent slots and 15 ms simulated I/O. Compare queueing versus rejecting overload with HTTP 503. 120 calls per trial, 3 trials at concurrency 2, 8 and 16 per mode. Measure successful throughput, rejected requests and p95 latency for successful and all requests separately. No external targets or arbitrary URLs. Run `go run main.go`. Results are not a production capacity claim.
