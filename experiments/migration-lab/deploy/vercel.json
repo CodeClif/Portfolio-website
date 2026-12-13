@@ -1,0 +1,23 @@
+{
+  "functions": {
+    "api/php-quote.php": {
+      "runtime": "vercel-php@0.8.0"
+    }
+  },
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ]
+}
