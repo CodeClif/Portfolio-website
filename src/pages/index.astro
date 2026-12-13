@@ -14,6 +14,7 @@ const published = Object.entries(posts).map(([path, mod]) => ({
   <section class="latest">
     <h2>Latest</h2>
     <article class="post-row"><time>Experiment</time><a href={url('go-race')}>Go Race — a concurrency playground</a></article>
+    <article class="post-row"><time>Experiment</time><a href="https://clifcode-go-backend-lab.vercel.app" target="_blank" rel="noopener noreferrer">Go Backend Lab — explore a live API ↗</a></article>
     {published.map((post) => <article class="post-row"><time>{new Intl.DateTimeFormat('en',{year:'numeric',month:'short',day:'2-digit',timeZone:'UTC'}).format(new Date(post.date)).replace(',','')}</time><a href={url(`posts/${post.slug}`)}>{post.title}</a></article>)}
   </section>
 </BaseLayout>
