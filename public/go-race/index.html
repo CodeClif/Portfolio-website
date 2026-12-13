@@ -3,39 +3,111 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="An interactive experiment showing how Go overlaps waiting tasks using goroutines.">
 <title>Go Race — Clif Code</title>
 <style>
-:root{color-scheme:light dark;--bg:#f7f7f3;--ink:#172629;--muted:#52636a;--line:#cbd4d1;--accent:#007d89;--done:#007d89;--tile:#dce5e3} @media(prefers-color-scheme:dark){:root{--bg:#111b20;--ink:#e9f5f3;--muted:#afc1c4;--line:#405157;--accent:#6edce2;--done:#42b9c2;--tile:#2c4147}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:36px 20px 64px}a{color:var(--accent)}h1{font-size:clamp(3rem,10vw,6rem);letter-spacing:-.08em;line-height:1;margin:28px 0 12px}h2{font-size:1.05rem;margin:0}p{color:var(--muted)}.tag{font:12px monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}.controls,.lanes{display:grid;gap:16px;margin:24px 0}.controls{grid-template-columns:1fr 1fr}.control{display:grid;gap:6px}select,button{font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--ink)}button{background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;width:100%}button:disabled{opacity:.55;cursor:wait}.lane{border:1px solid var(--line);padding:18px;border-radius:12px}.lanehead{display:flex;justify-content:space-between;gap:10px;align-items:center}.time{font:700 1.3rem monospace;color:var(--accent)}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(12px,1fr));gap:4px;margin-top:16px}.tile{height:12px;background:var(--tile);border-radius:2px}.tile.done{background:var(--done)}.summary{font-weight:700;color:var(--ink);min-height:28px}details{border-top:1px solid var(--line);padding-top:18px}summary{cursor:pointer;font-weight:700}code{font-size:.9em}footer{margin-top:36px;font-size:.85rem}@media(max-width:380px){.controls{grid-template-columns:1fr}}
+:root{color-scheme:light dark;--bg:#f5f5ef;--surface:#fff;--ink:#132d2e;--muted:#536463;--line:#dce3dd;--green:#006b62;--green-bg:#e3f3ea;--orange:#a74618;--orange-bg:#fff0df;--empty:#e5e9e4;--shadow:0 6px 24px #163d3010}
+@media(prefers-color-scheme:dark){:root{--bg:#111d1c;--surface:#1c2a28;--ink:#ecf5ed;--muted:#b3c7bf;--line:#354842;--green:#7fe5bb;--green-bg:#233e35;--orange:#ffc18c;--orange-bg:#423327;--empty:#344641;--shadow:none}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,sans-serif}main{max-width:900px;margin:auto;padding:20px clamp(16px,4vw,36px) 48px}a{color:var(--green);text-underline-offset:3px}nav{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}nav a{text-decoration:none;font-weight:650}.eyebrow{font:600 10px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}header{padding:24px 0 18px}h1{font-size:clamp(48px,10vw,86px);letter-spacing:-.085em;line-height:.95;margin:0 0 12px;font-weight:800}h1 span{color:var(--green)}header p{max-width:52ch;font-size:clamp(15px,2.5vw,18px);margin:0;color:var(--muted)}h2,h3,p{margin:0}h2{font-size:17px;letter-spacing:-.025em}h3{font-size:14px}.panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:var(--shadow)}.analogy{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 16px}.analogy>div{padding:12px;border-radius:12px;background:var(--orange-bg);color:var(--orange)}.analogy>div+div{background:var(--green-bg);color:var(--green)}.analogy strong{display:block;font-size:13px;line-height:1.25}.analogy small{display:block;margin-top:5px;line-height:1.35;font-size:12px}.counters{display:flex;gap:4px;align-items:center;margin-bottom:9px;height:20px}.counter{width:17px;height:17px;border:2px solid currentColor;border-radius:4px;position:relative}.counter:after{content:'';position:absolute;width:7px;height:2px;background:currentColor;left:3px;top:5px}.panel-intro{font-size:13px;color:var(--muted);margin-top:5px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}.control{display:grid;gap:5px;font-size:12px;font-weight:650}.control select{width:100%;min-width:0;min-height:44px;font:600 16px system-ui;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px 10px}button{width:100%;min-height:48px;border:0;border-radius:11px;padding:10px 12px;background:var(--green);color:var(--surface);font:700 15px system-ui;cursor:pointer}button:disabled{opacity:.65;cursor:wait}button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--orange);outline-offset:3px}.status{color:var(--muted);font-size:12px;min-height:19px;margin:8px 0 12px}.lanes{display:grid;gap:10px}.lane{--lane:var(--orange);--tint:var(--orange-bg);border:1px solid var(--line);border-radius:13px;padding:12px;min-width:0}.lane.concurrent{--lane:var(--green);--tint:var(--green-bg)}.lane[data-state=running]{border-color:var(--lane)}.lanehead{display:flex;align-items:center;justify-content:space-between;gap:6px}.lane-label{font-weight:750;font-size:14px}.lane-sub{font-size:11px;color:var(--muted)}.time{color:var(--lane);font:750 clamp(20px,5vw,30px)/1.1 ui-monospace,monospace;letter-spacing:-.06em;white-space:nowrap}.track{height:6px;border-radius:5px;background:var(--empty);overflow:hidden;margin-top:10px}.fill{display:block;height:100%;width:0;background:var(--lane);border-radius:5px;transition:width .12s linear}.tiles{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;margin-top:8px}.tile{height:8px;border-radius:2px;background:var(--empty)}.tile.done{background:var(--lane)}.lanefoot{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-top:6px}.result{margin-top:12px;padding:13px 15px;border-radius:13px;background:var(--green-bg);color:var(--green);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;min-height:76px}.result strong{font-size:clamp(28px,7vw,44px);line-height:1;letter-spacing:-.07em;font-variant-numeric:tabular-nums}.result p{font-size:12px;line-height:1.4}.learn{margin-top:24px}.learn h2{font-size:22px;margin-bottom:12px}.explain{display:grid;gap:10px}.explain article{border-top:1px solid var(--line);padding-top:12px}.explain p{font-size:14px;color:var(--muted);margin-top:4px}.note{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:16px;font-size:12px;color:var(--muted)}details{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-weight:650}details p{color:var(--muted);font-size:13px;margin-top:8px}footer{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:22px;font-size:12px;color:var(--muted)}@media(min-width:700px){header{padding-top:38px}.panel{padding:24px}.lanes{grid-template-columns:1fr 1fr}.explain{grid-template-columns:repeat(3,1fr)}.analogy>div{padding:16px}}@media(max-width:350px){.tiles{grid-template-columns:repeat(10,minmax(0,1fr))}.result{gap:8px}.panel{padding:12px}}@media(prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 </head>
 <body><main>
-<a href="../">← clif code</a>
-<div class="tag" style="margin-top:32px">experiment 01 / golang</div>
-<h1>go race.</h1>
-<p>One queue. Two strategies. See what happens when independent jobs stop waiting for each other.</p>
-<div class="controls">
-<label class="control">Jobs <select id="jobs"><option>20</option><option selected>40</option><option>60</option><option>100</option></select></label>
-<label class="control">Concurrent workers <select id="workers"><option>2</option><option>4</option><option selected>8</option><option>16</option></select></label>
+<nav><a href="../">← clif code</a><span class="eyebrow">Lab / 01 · Golang</span></nav>
+<header><h1>go<span> race.</span></h1><p>Can eight workers finish the same work faster than one? Run the experiment and see for yourself.</p></header>
+<section class="panel" aria-labelledby="experiment-title">
+<h2 id="experiment-title">Same work. Different approach.</h2>
+<p class="panel-intro">Think of customers waiting at supermarket checkouts.</p>
+<div class="analogy">
+<div><div class="counters" aria-hidden="true"><span class="counter"></span></div><strong>One checkout</strong><small>Customers are served one at a time.</small></div>
+<div><div class="counters" aria-hidden="true"><span class="counter"></span><span class="counter"></span><span class="counter"></span><span class="counter"></span></div><strong>Multiple checkouts</strong><small>Several customers can be served at once.</small></div>
 </div>
-<button id="run" disabled>Loading Go runtime…</button>
-<p id="status" role="status">Each job waits 40 ms to simulate I/O. Both strategies run the same workload, one after the other.</p>
-<section class="lanes" aria-label="Race results">
-<div class="lane"><div class="lanehead"><h2>01 / sequential · 1 worker</h2><span class="time" id="seq-time">—</span></div><div class="tiles" id="seq" aria-hidden="true"></div></div>
-<div class="lane"><div class="lanehead"><h2>02 / concurrent</h2><span class="time" id="con-time">—</span></div><div class="tiles" id="con" aria-hidden="true"></div></div>
+<div class="controls">
+<label class="control">Number of jobs<select id="jobs"><option>20</option><option selected>40</option><option>60</option><option>100</option></select></label>
+<label class="control">Concurrent workers<select id="workers"><option>2</option><option>4</option><option selected>8</option><option>16</option></select></label>
+</div>
+<button id="run" disabled>Loading Go…</button>
+<p id="status" class="status" role="status">Getting the experiment ready.</p>
+<div class="lanes" aria-label="Measured results">
+<div class="lane" id="seq-lane"><div class="lanehead"><div><div class="lane-label">One at a time</div><div class="lane-sub">Sequential · 1 worker</div></div><span class="time" id="seq-time">—</span></div><div class="track" aria-hidden="true"><span class="fill" id="seq-fill"></span></div><div class="tiles" id="seq" aria-hidden="true"></div><div class="lanefoot"><span id="seq-count">0 / 40 jobs</span><span id="seq-state">Ready</span></div></div>
+<div class="lane concurrent" id="con-lane"><div class="lanehead"><div><div class="lane-label">At the same time</div><div class="lane-sub" id="con-label">Concurrent · 8 workers</div></div><span class="time" id="con-time">—</span></div><div class="track" aria-hidden="true"><span class="fill" id="con-fill"></span></div><div class="tiles" id="con" aria-hidden="true"></div><div class="lanefoot"><span id="con-count">0 / 40 jobs</span><span id="con-state">Ready</span></div></div>
+</div>
+<div class="result" aria-live="polite"><strong id="ratio">—</strong><p id="result">Run the experiment to see how much time concurrency saves on your device.</p></div>
 </section>
-<p id="result" class="summary" aria-live="polite"></p>
-<details><summary>What is actually happening?</summary><p>Go creates a bounded worker pool using goroutines. A channel distributes jobs; a second channel collects completed jobs. A WaitGroup closes the results channel once all workers finish. The browser loads the actual Go program compiled to WebAssembly. These are simulated waiting tasks, not CPU benchmarks or proof of multicore parallelism.</p><p>Try increasing the workers. More workers can overlap more waiting tasks, but real systems also have resource limits.</p></details>
-<footer>Go + WebAssembly · No server, no tracking, no external API.</footer>
+<section class="learn" aria-labelledby="learn-title"><h2 id="learn-title">What did we just do?</h2>
+<div class="explain">
+<article><h3>01. Give Go some work</h3><p>Each small square is a job. It waits 40 milliseconds, like a tiny request to a server waiting for a reply.</p></article>
+<article><h3>02. Change the number of workers</h3><p>With one worker, the next job must wait. With several workers, Go can make progress on other jobs while the first one is waiting.</p></article>
+<article><h3>03. Compare the time</h3><p>Both runs finish the same jobs. More overlapping waits often means less total time. That is concurrency.</p></article>
+</div>
+<div class="note"><strong>Why this matters:</strong> Imagine an app requesting information from several services. Instead of waiting for each reply before starting the next request, it can overlap the waiting. This is useful in backend systems, but more workers are not always better.</div>
+<details><summary>How it works in Go</summary><p>A goroutine is a lightweight task managed by Go. Channels pass jobs and results between goroutines. A WaitGroup helps Go know when all workers are finished. The actual Go program runs on your device through WebAssembly; JavaScript only displays the progress.</p><p>This experiment runs the two strategies separately, with the same simulated waiting workload. It is not a CPU benchmark, a real network test, or proof of multicore parallelism. Timing varies with your device and browser.</p></details>
+</section>
+<footer><span>Built with Go + WebAssembly</span><a href="https://github.com/CodeClif/Portfolio-website/tree/main/experiments/go-race">Read the Go source ↗</a></footer>
 </main>
 <script src="./wasm_exec.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const button=$('run'), jobs=$('jobs'), workers=$('workers');
-function reset(n){for(const id of ['seq','con']){$(id).replaceChildren(...Array.from({length:n},()=>{const tile=document.createElement('span');tile.className='tile';return tile;}));$(id+'-time').textContent='—';}$('result').textContent='';}
-function runLane(id,n,w){return new Promise((resolve,reject)=>{if(!window.goRace(n,w,i=>$(id).children[i].classList.add('done'),ms=>{$(id+'-time').textContent=Math.round(ms)+' ms';resolve(ms);}))reject(new Error('Invalid run'));});}
-button.addEventListener('click',async()=>{button.disabled=jobs.disabled=workers.disabled=true;const n=Number(jobs.value),w=Number(workers.value);reset(n);try{$('status').textContent='Running sequential jobs…';const a=await runLane('seq',n,1);$('status').textContent='Running '+w+' concurrent workers…';const b=await runLane('con',n,w);$('result').textContent=(a/b).toFixed(1)+'× observed speedup';$('status').textContent='Finished. Try another worker count.';}catch(e){$('status').textContent='Run failed. Reload the page to retry.';}finally{button.disabled=jobs.disabled=workers.disabled=false;}});
-reset(Number(jobs.value));jobs.addEventListener('change',()=>reset(Number(jobs.value)));
-(async()=>{try{const go=new Go();const response=await fetch('./race.wasm');if(!response.ok)throw new Error('WASM unavailable');const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),go.importObject);go.run(instance).catch(()=>{button.disabled=true;$('status').textContent='Go runtime stopped. Reload to retry.';});if(typeof window.goRace!=='function')throw new Error('Go did not initialize');button.textContent='Run experiment';button.disabled=false;}catch(e){button.textContent='Go unavailable';$('status').textContent='Could not load the Go runtime. Try refreshing.';}})();
+const button=$('run'),jobs=$('jobs'),workers=$('workers');
+let ready=false,running=false;
+function reset(){
+ const n=Number(jobs.value);
+ for(const id of ['seq','con']){
+  $(id).replaceChildren(...Array.from({length:n},()=>{const tile=document.createElement('span');tile.className='tile';return tile;}));
+  $(id+'-time').textContent='—';
+  $(id+'-fill').style.width='0%';
+  $(id+'-count').textContent='0 / '+n+' jobs';
+  $(id+'-state').textContent='Ready';
+  $(id+'-lane').dataset.state='ready';
+ }
+ $('con-label').textContent='Concurrent · '+workers.value+' workers';
+ $('ratio').textContent='—';
+ $('result').textContent='Run the experiment to see how much time concurrency saves on your device.';
+}
+function runLane(id,n,w){
+ return new Promise((resolve,reject)=>{
+  let count=0;
+  $(id+'-state').textContent='Running';
+  $(id+'-lane').dataset.state='running';
+  const started=window.goRace(n,w,i=>{
+   const tile=$(id).children[i];
+   if(tile&&!tile.classList.contains('done')){tile.classList.add('done');count++;}
+   $(id+'-count').textContent=count+' / '+n+' jobs';
+   $(id+'-fill').style.width=(100*count/n)+'%';
+  },ms=>{
+   $(id+'-time').textContent=(ms/1000).toFixed(2)+'s';
+   $(id+'-state').textContent='Finished';
+   $(id+'-lane').dataset.state='finished';
+   if(count!==n){reject(new Error('Incomplete run'));return;}
+   resolve(ms);
+  });
+  if(!started)reject(new Error('Invalid run'));
+ });
+}
+button.addEventListener('click',async()=>{
+ if(!ready||running)return;
+ running=true;button.disabled=jobs.disabled=workers.disabled=true;button.textContent='Experiment running…';reset();
+ const n=Number(jobs.value),w=Number(workers.value);
+ try{
+  $('status').textContent='Step 1 of 2 · one worker is doing the jobs.';
+  const a=await runLane('seq',n,1);
+  $('status').textContent='Step 2 of 2 · '+w+' workers are sharing the jobs.';
+  const b=await runLane('con',n,w);
+  if(b>0&&a>b){$('ratio').textContent=(a/b).toFixed(1)+'×';$('result').textContent='Faster with '+w+' workers. The same '+n+' jobs finished '+((a-b)/1000).toFixed(2)+' seconds sooner.';}
+  else{$('ratio').textContent='—';$('result').textContent='Concurrency did not save time in this run. Try again or change the worker count.';}
+  $('status').textContent='Both runs finished. Change the settings to try again.';
+ }catch(e){$('status').textContent='Run failed. Refresh the page and try again.';}
+ finally{running=false;jobs.disabled=workers.disabled=false;button.disabled=!ready;button.textContent=ready?'Run again':'Go unavailable';}
+});
+for(const control of [jobs,workers])control.addEventListener('change',()=>{reset();if(ready)$('status').textContent='Ready to compare the new settings.';});
+reset();
+(async()=>{try{
+ const go=new Go();const response=await fetch('./race.wasm');
+ if(!response.ok)throw new Error('WASM unavailable');
+ const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),go.importObject);
+ go.run(instance).catch(()=>{ready=false;button.disabled=true;$('status').textContent='Go runtime stopped. Refresh to retry.';});
+ if(typeof window.goRace!=='function')throw new Error('Go did not initialize');
+ ready=true;button.textContent='Run experiment →';button.disabled=false;$('status').textContent='Ready · both runs use the same jobs.';
+}catch(e){ready=false;button.textContent='Go unavailable';$('status').textContent='Could not load the Go runtime. Try refreshing.';}})();
 </script>
-</body></html>
+</body>
+</html>
