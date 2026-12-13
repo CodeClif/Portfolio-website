@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Go Race — Clif Code</title>
+<style>
+:root{color-scheme:light dark;--bg:#f7f7f3;--ink:#172629;--muted:#52636a;--line:#cbd4d1;--accent:#007d89;--done:#007d89;--tile:#dce5e3} @media(prefers-color-scheme:dark){:root{--bg:#111b20;--ink:#e9f5f3;--muted:#afc1c4;--line:#405157;--accent:#6edce2;--done:#42b9c2;--tile:#2c4147}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:36px 20px 64px}a{color:var(--accent)}h1{font-size:clamp(3rem,10vw,6rem);letter-spacing:-.08em;line-height:1;margin:28px 0 12px}h2{font-size:1.05rem;margin:0}p{color:var(--muted)}.tag{font:12px monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}.controls,.lanes{display:grid;gap:16px;margin:24px 0}.controls{grid-template-columns:1fr 1fr}.control{display:grid;gap:6px}select,button{font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--ink)}button{background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;width:100%}button:disabled{opacity:.55;cursor:wait}.lane{border:1px solid var(--line);padding:18px;border-radius:12px}.lanehead{display:flex;justify-content:space-between;gap:10px;align-items:center}.time{font:700 1.3rem monospace;color:var(--accent)}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(12px,1fr));gap:4px;margin-top:16px}.tile{height:12px;background:var(--tile);border-radius:2px}.tile.done{background:var(--done)}.summary{font-weight:700;color:var(--ink);min-height:28px}details{border-top:1px solid var(--line);padding-top:18px}summary{cursor:pointer;font-weight:700}code{font-size:.9em}footer{margin-top:36px;font-size:.85rem}@media(max-width:380px){.controls{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<a href="../">← clif code</a>
+<div class="tag" style="margin-top:32px">experiment 01 / golang</div>
+<h1>go race.</h1>
+<p>One queue. Two strategies. See what happens when independent jobs stop waiting for each other.</p>
+<div class="controls">
+<label class="control">Jobs <select id="jobs"><option>20</option><option selected>40</option><option>60</option><option>100</option></select></label>
+<label class="control">Concurrent workers <select id="workers"><option>2</option><option>4</option><option selected>8</option><option>16</option></select></label>
+</div>
+<button id="run" disabled>Loading Go runtime…</button>
+<p id="status" role="status">Each job waits 40 ms to simulate I/O. Both strategies run the same workload, one after the other.</p>
+<section class="lanes" aria-label="Race results">
+<div class="lane"><div class="lanehead"><h2>01 / sequential · 1 worker</h2><span class="time" id="seq-time">—</span></div><div class="tiles" id="seq" aria-hidden="true"></div></div>
+<div class="lane"><div class="lanehead"><h2>02 / concurrent</h2><span class="time" id="con-time">—</span></div><div class="tiles" id="con" aria-hidden="true"></div></div>
+</section>
+<p id="result" class="summary" aria-live="polite"></p>
+<details><summary>What is actually happening?</summary><p>Go creates a bounded worker pool using goroutines. A channel distributes jobs; a second channel collects completed jobs. A WaitGroup closes the results channel once all workers finish. The browser loads the actual Go program compiled to WebAssembly. These are simulated waiting tasks, not CPU benchmarks or proof of multicore parallelism.</p><p>Try increasing the workers. More workers can overlap more waiting tasks, but real systems also have resource limits.</p></details>
+<footer>Go + WebAssembly · No server, no tracking, no external API.</footer>
+</main>
+<script src="./wasm_exec.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const button=$('run'), jobs=$('jobs'), workers=$('workers');
+function reset(n){for(const id of ['seq','con']){$(id).replaceChildren(...Array.from({length:n},()=>{const tile=document.createElement('span');tile.className='tile';return tile;}));$(id+'-time').textContent='—';}$('result').textContent='';}
+function runLane(id,n,w){return new Promise((resolve,reject)=>{if(!window.goRace(n,w,i=>$(id).children[i].classList.add('done'),ms=>{$(id+'-time').textContent=Math.round(ms)+' ms';resolve(ms);}))reject(new Error('Invalid run'));});}
+button.addEventListener('click',async()=>{button.disabled=jobs.disabled=workers.disabled=true;const n=Number(jobs.value),w=Number(workers.value);reset(n);try{$('status').textContent='Running sequential jobs…';const a=await runLane('seq',n,1);$('status').textContent='Running '+w+' concurrent workers…';const b=await runLane('con',n,w);$('result').textContent=(a/b).toFixed(1)+'× observed speedup';$('status').textContent='Finished. Try another worker count.';}catch(e){$('status').textContent='Run failed. Reload the page to retry.';}finally{button.disabled=jobs.disabled=workers.disabled=false;}});
+reset(Number(jobs.value));jobs.addEventListener('change',()=>reset(Number(jobs.value)));
+(async()=>{try{const go=new Go();const response=await fetch('./race.wasm');if(!response.ok)throw new Error('WASM unavailable');const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),go.importObject);go.run(instance).catch(()=>{button.disabled=true;$('status').textContent='Go runtime stopped. Reload to retry.';});if(typeof window.goRace!=='function')throw new Error('Go did not initialize');button.textContent='Run experiment';button.disabled=false;}catch(e){button.textContent='Go unavailable';$('status').textContent='Could not load the Go runtime. Try refreshing.';}})();
+</script>
+</body></html>
