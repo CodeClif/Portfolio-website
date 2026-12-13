@@ -1,0 +1,18 @@
+name: Migration Lab contract parity
+on:
+  pull_request:
+    paths:
+      - 'experiments/migration-lab/**'
+      - '.github/workflows/migration-lab.yml'
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: go version && php -v && python3 --version
+      - run: python3 experiments/migration-lab/verify.py
