@@ -1,14 +1,14 @@
 // Textures and materials: the dirt, grass, rock, bark and leaves that make the planets look real.
 import * as THREE from 'three';
 
-const FILES = ['dirt', 'dirt-n', 'grass', 'rock', 'rock-n', 'bark', 'plaster', 'leaves', 'tuft', 'cloud'];
+const FILES = ['dirt', 'dirt-n', 'grass', 'rock', 'rock-n', 'bark', 'leaves', 'tuft', 'cloud'];
 
 export async function loadTextures(base, renderer) {
   const loader = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const out = {};
   await Promise.all(FILES.map((name) => new Promise((done) => {
-    loader.load(`${base}tiny-accra/${name}.webp`, (t) => {
+    loader.load(`${base}tiny-planet/${name}.webp`, (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = name.endsWith('-n') ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       t.anisotropy = aniso;

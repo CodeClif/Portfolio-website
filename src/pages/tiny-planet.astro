@@ -1,0 +1,77 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<BaseLayout title="Tiny Planet" description="BMX on a tiny planet. The world rolls under you and the track keeps looping." immersive={true}>
+  <div class="tp" id="tp" data-base={base}>
+    <canvas id="tp-canvas" aria-label="Tiny Planet. Drag to steer. Jump, Trick, Brake and Boost buttons at the bottom. Swipe up or down in the air to flip."></canvas>
+    <a class="tp-back" href={base} aria-label="Back to Clif Code">←</a>
+    <p class="tp-loading" id="tp-loading">Loading…</p>
+
+    <div class="tp-hud" id="tp-hud" hidden>
+      <p class="tp-score"><span id="tp-score">0</span><b id="tp-mult"></b></p>
+      <p class="tp-best" id="tp-best"></p>
+    </div>
+    <p class="tp-big" id="tp-big" aria-live="polite"></p>
+    <p class="tp-hint" id="tp-hint">Drag to steer · Jump off the lips · Swipe up or down in the air to flip</p>
+
+    <div class="tp-menu" id="tp-menu" hidden>
+      <h1>Tiny Planet</h1>
+      <button class="tp-go" id="tp-ride" type="button">Ride</button>
+    </div>
+
+    <div class="tp-pads" id="tp-pads" hidden>
+      <div>
+        <button id="tp-brake" type="button" aria-label="Brake"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg><span>Brake</span></button>
+        <button id="tp-boost" type="button" aria-label="Boost"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><span>Boost</span></button>
+      </div>
+      <div>
+        <button id="tp-trick" type="button" aria-label="Trick. Tap for a style trick, swipe up or down to flip, sideways to spin"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.4 5M4 4v5h5"/></svg><span>Trick</span></button>
+        <button id="tp-jump" type="button" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>Jump</span></button>
+      </div>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { startTinyPlanet } from '../scripts/tiny-planet/game.js';
+  startTinyPlanet(document.getElementById('tp'));
+</script>
+
+<style is:global>
+  html:has(.tp), body:has(.tp) { margin: 0; background: #cfe3f0; }
+  .tp { position: fixed; inset: 0; overflow: hidden; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff; }
+  .tp #tp-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .tp [hidden] { display: none !important; }
+  .tp button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; color: inherit; background: none; padding: 0; }
+  .tp-back { position: absolute; left: 14px; top: max(12px, env(safe-area-inset-top)); width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgba(20, 22, 28, .32); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; text-decoration: none; font-size: 1.1rem; z-index: 2; }
+  .tp-loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-weight: 600; color: #3a4a52; }
+
+  .tp-hud { position: absolute; left: 0; right: 0; top: max(14px, env(safe-area-inset-top)); text-align: center; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.4); }
+  .tp-score { margin: 0; font-size: 1.5rem; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .tp-score b { margin-left: 6px; color: #ffd23f; font-size: 1.05rem; }
+  .tp-best { margin: 2px 0 0; font-size: .72rem; font-weight: 700; opacity: .85; }
+
+  .tp-big { position: absolute; left: 0; right: 0; top: 24%; margin: 0; text-align: center; font-size: clamp(2rem, 8vw, 3.2rem); font-weight: 900; letter-spacing: -.02em; text-shadow: 0 3px 18px rgba(0,0,0,.35); pointer-events: none; opacity: 0; transform: scale(.85); transition: opacity .18s, transform .25s cubic-bezier(.2,1.6,.4,1); }
+  .tp-big.on { opacity: 1; transform: scale(1); }
+  .tp-big.long { font-size: clamp(1.3rem, 6vw, 2.2rem); padding: 0 14px; }
+  .tp-hint { position: absolute; left: 16px; right: 16px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 120px); margin: 0; text-align: center; font-size: .8rem; font-weight: 650; text-shadow: 0 1px 6px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transition: opacity .5s; }
+  .tp-hint.on { opacity: .95; }
+
+  .tp-menu { position: absolute; left: 0; right: 0; bottom: max(36px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .tp-menu h1 { margin: 0; font-size: clamp(2.4rem, 10vw, 3.4rem); font-weight: 900; letter-spacing: -.03em; text-shadow: 0 2px 20px rgba(0,0,0,.3); }
+  .tp .tp-go { background: #fff; color: #14171c; font-weight: 850; font-size: 1.05rem; border-radius: 99px; padding: 15px 0; width: min(240px, 70vw); box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .tp .tp-go:active { transform: scale(.97); }
+
+  .tp-pads { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
+  .tp-pads > div { display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  .tp .tp-pads button { width: 62px; height: 62px; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 1px; background: rgba(18, 20, 26, .34); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1.5px solid rgba(255,255,255,.22); color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .08s, background .12s; }
+  .tp .tp-pads button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .tp .tp-pads button span { font-size: .58rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; opacity: .9; }
+  .tp .tp-pads button.down { transform: scale(.92); background: rgba(255,255,255,.3); }
+  .tp .tp-pads #tp-jump { width: 78px; height: 78px; background: rgba(255,255,255,.88); color: #14171c; }
+  .tp .tp-pads #tp-jump svg { width: 28px; height: 28px; }
+  .tp .tp-pads #tp-trick, .tp .tp-pads #tp-boost { margin-bottom: 24px; }
+  .tp .tp-pads #tp-boost { background: conic-gradient(rgba(255, 210, 63, .85) calc(var(--meter, 0) * 360deg), rgba(18, 20, 26, .34) 0); }
+  .tp .tp-pads #tp-boost svg, .tp .tp-pads #tp-brake svg { fill: currentColor; stroke: none; }
+</style>

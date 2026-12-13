@@ -3,7 +3,7 @@ import numpy as np, math, random
 from PIL import Image, ImageDraw
 from scipy import ndimage
 import os
-OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'tiny-accra') + '/'
+OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'tiny-planet') + '/'
 rng = np.random.default_rng(7); random.seed(7)
 
 def vnoise(size, cells):

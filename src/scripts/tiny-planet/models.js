@@ -48,7 +48,7 @@ function numberTexture(n, bg, fg) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-export function makeRider(jersey, helmet, seed = 0, number = 7, frameColor = '#d8d8dc') {
+export function makeRider(jersey, helmet, seed = 0, number = 7, frameColor = '#d8d8dc', pantsColor = '#2a2e36') {
   const g = new THREE.Group();
   const lean = new THREE.Group(); g.add(lean);
   const air = new THREE.Group(); air.position.y = 0.62; lean.add(air);
@@ -65,7 +65,7 @@ export function makeRider(jersey, helmet, seed = 0, number = 7, frameColor = '#d
   const rubber = new THREE.MeshStandardMaterial({ color: '#1a1a1c', roughness: 0.95 });
   const skin = new THREE.MeshStandardMaterial({ color: SKIN[seed % SKIN.length], roughness: 0.6 });
   const shirt = new THREE.MeshStandardMaterial({ color: jersey, roughness: 0.8 });
-  const pants = new THREE.MeshStandardMaterial({ color: '#2a2e36', roughness: 0.85 });
+  const pants = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.9 });
   const hat = new THREE.MeshStandardMaterial({ color: helmet, roughness: 0.3, metalness: 0.1 });
   const visor = new THREE.MeshStandardMaterial({ color: '#111318', roughness: 0.15, metalness: 0.5 });
   const shoe = new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.7 });
@@ -581,4 +581,34 @@ export function rockGeo(seed, detail = 3) {
   g.deleteAttribute('uv');
   const m = mergeVertices(g); g.dispose(); m.computeVertexNormals();
   return m;
+}
+
+// ---------- Bits of the tiny planet ----------
+export function cabin() {
+  const k = new Kit();
+  k.add(box(3, 2.2, 2.6), '#8a6440', { y: 1.1 });
+  for (let i = 0; i < 6; i++) k.add(box(3.04, 0.06, 2.64), '#6e4e30', { y: 0.3 + i * 0.36 });
+  const roof = new THREE.CylinderGeometry(0, 2.3, 1.3, 4, 1); roof.rotateY(Math.PI / 4); roof.scale(1.05, 1, 0.9);
+  k.add(roof, '#5a4a3a', { y: 2.85 });
+  k.add(box(0.8, 1.5, 0.08), '#3a2a1c', { y: 0.75, z: 1.31 });
+  k.add(box(0.7, 0.6, 0.08), '#2a3a48', { x: 0.95, y: 1.4, z: 1.31 });
+  k.add(box(0.3, 1.2, 0.3), '#6a6a6a', { x: -0.9, y: 3.2, z: -0.5 });
+  return k.build();
+}
+export function plane() {
+  const k = new Kit();
+  k.add(new THREE.CapsuleGeometry(0.42, 3.2, 4, 10).rotateX(Math.PI / 2), '#f4f4f0');
+  k.add(box(6.4, 0.1, 1.1), '#f4f4f0', { y: 0.2, z: 0.3 });
+  k.add(box(0.06, 1.1, 0.8), '#c8302a', { y: 0.6, z: -1.8 });
+  k.add(box(2.2, 0.07, 0.6), '#f4f4f0', { y: 0.1, z: -1.8 });
+  k.add(box(0.9, 0.35, 0.6), '#26384a', { y: 0.3, z: 0.9 });
+  k.add(box(6.42, 0.11, 0.25), '#c8302a', { y: 0.2, z: 0.75 });
+  k.add(box(1.6, 0.04, 0.12), '#333', { z: 2.1 });
+  return k.build();
+}
+export function bird() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.2, -0.9, 0.25, -0.1, 0, 0, -0.2, 0, 0, 0.2, 0.9, 0.25, -0.1, 0, 0, -0.2], 3));
+  g.computeVertexNormals();
+  return g;
 }
