@@ -9,11 +9,13 @@
 :root{color-scheme:light dark;--bg:#f5f5ef;--surface:#fff;--ink:#132d2e;--muted:#536463;--line:#dce3dd;--green:#006b62;--green-bg:#e3f3ea;--orange:#a74618;--orange-bg:#fff0df;--empty:#e5e9e4;--shadow:0 6px 24px #163d3010}
 @media(prefers-color-scheme:dark){:root{--bg:#111d1c;--surface:#1c2a28;--ink:#ecf5ed;--muted:#b3c7bf;--line:#354842;--green:#7fe5bb;--green-bg:#233e35;--orange:#ffc18c;--orange-bg:#423327;--empty:#344641;--shadow:none}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,sans-serif}main{max-width:900px;margin:auto;padding:20px clamp(16px,4vw,36px) 48px}a{color:var(--green);text-underline-offset:3px}nav{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}nav a{text-decoration:none;font-weight:650}.eyebrow{font:600 10px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}header{padding:24px 0 18px}h1{font-size:clamp(48px,10vw,86px);letter-spacing:-.085em;line-height:.95;margin:0 0 12px;font-weight:800}h1 span{color:var(--green)}header p{max-width:52ch;font-size:clamp(15px,2.5vw,18px);margin:0;color:var(--muted)}h2,h3,p{margin:0}h2{font-size:17px;letter-spacing:-.025em}h3{font-size:14px}.panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:var(--shadow)}.analogy{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 16px}.analogy>div{padding:12px;border-radius:12px;background:var(--orange-bg);color:var(--orange)}.analogy>div+div{background:var(--green-bg);color:var(--green)}.analogy strong{display:block;font-size:13px;line-height:1.25}.analogy small{display:block;margin-top:5px;line-height:1.35;font-size:12px}.counters{display:flex;gap:4px;align-items:center;margin-bottom:9px;height:20px}.counter{width:17px;height:17px;border:2px solid currentColor;border-radius:4px;position:relative}.counter:after{content:'';position:absolute;width:7px;height:2px;background:currentColor;left:3px;top:5px}.panel-intro{font-size:13px;color:var(--muted);margin-top:5px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}.control{display:grid;gap:5px;font-size:12px;font-weight:650}.control select{width:100%;min-width:0;min-height:44px;font:600 16px system-ui;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px 10px}button{width:100%;min-height:48px;border:0;border-radius:11px;padding:10px 12px;background:var(--green);color:var(--surface);font:700 15px system-ui;cursor:pointer}button:disabled{opacity:.65;cursor:wait}button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--orange);outline-offset:3px}.status{color:var(--muted);font-size:12px;min-height:19px;margin:8px 0 12px}.lanes{display:grid;gap:10px}.lane{--lane:var(--orange);--tint:var(--orange-bg);border:1px solid var(--line);border-radius:13px;padding:12px;min-width:0}.lane.concurrent{--lane:var(--green);--tint:var(--green-bg)}.lane[data-state=running]{border-color:var(--lane)}.lanehead{display:flex;align-items:center;justify-content:space-between;gap:6px}.lane-label{font-weight:750;font-size:14px}.lane-sub{font-size:11px;color:var(--muted)}.time{color:var(--lane);font:750 clamp(20px,5vw,30px)/1.1 ui-monospace,monospace;letter-spacing:-.06em;white-space:nowrap}.track{height:6px;border-radius:5px;background:var(--empty);overflow:hidden;margin-top:10px}.fill{display:block;height:100%;width:0;background:var(--lane);border-radius:5px;transition:width .12s linear}.tiles{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;margin-top:8px}.tile{height:8px;border-radius:2px;background:var(--empty)}.tile.done{background:var(--lane)}.lanefoot{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-top:6px}.result{margin-top:12px;padding:13px 15px;border-radius:13px;background:var(--green-bg);color:var(--green);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;min-height:76px}.result strong{font-size:clamp(28px,7vw,44px);line-height:1;letter-spacing:-.07em;font-variant-numeric:tabular-nums}.result p{font-size:12px;line-height:1.4}.learn{margin-top:24px}.learn h2{font-size:22px;margin-bottom:12px}.explain{display:grid;gap:10px}.explain article{border-top:1px solid var(--line);padding-top:12px}.explain p{font-size:14px;color:var(--muted);margin-top:4px}.note{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:16px;font-size:12px;color:var(--muted)}details{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-weight:650}details p{color:var(--muted);font-size:13px;margin-top:8px}footer{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:22px;font-size:12px;color:var(--muted)}@media(min-width:700px){header{padding-top:38px}.panel{padding:24px}.lanes{grid-template-columns:1fr 1fr}.explain{grid-template-columns:repeat(3,1fr)}.analogy>div{padding:16px}}@media(max-width:350px){.tiles{grid-template-columns:repeat(10,minmax(0,1fr))}.result{gap:8px}.panel{padding:12px}}@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+
+.control{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.control-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px}.control output{font:750 24px/1 ui-monospace,monospace;color:var(--green)}.control input[type=range]{width:100%;min-width:0;min-height:36px;margin:4px 0 0;accent-color:var(--green);cursor:pointer}.range-ends{display:flex;justify-content:space-between;color:var(--muted);font-size:10px;font-weight:500}.control input:focus-visible{outline:2px solid var(--orange);outline-offset:3px}.worker-caption{font-size:10px;color:var(--muted);margin-top:10px}.worker-pool{display:flex;flex-wrap:wrap;gap:4px;min-height:20px;margin-top:5px}.worker{display:grid;place-items:center;width:20px;height:20px;border-radius:5px;color:var(--lane);background:var(--tint);font:600 10px ui-monospace,monospace;border:1px solid var(--line)}.lane[data-state=running] .worker{animation:work .7s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-60ms)}.lane[data-state=finished] .worker{background:var(--lane);color:var(--surface);border-color:transparent}.tile.done{animation:complete .24s ease-out}@keyframes work{to{transform:translateY(-2px);background:var(--lane);color:var(--surface)}}@keyframes complete{from{transform:scale(.55);opacity:.55}to{transform:scale(1);opacity:1}}.comparison{margin-top:12px;border:1px solid var(--line);padding:12px;border-radius:12px}.comparison[hidden]{display:none}.comparison h3{margin-bottom:9px}.compare-row{display:grid;grid-template-columns:84px 1fr 55px;gap:8px;align-items:center;font-size:11px;margin:8px 0}.compare-row strong{text-align:right;font-variant-numeric:tabular-nums}.compare-track{height:12px;background:var(--empty);border-radius:4px;overflow:hidden}.compare-track span{display:block;height:100%;border-radius:4px;background:var(--orange)}.compare-row+ .compare-row .compare-track span{background:var(--green)}.comparison p{font-size:12px;color:var(--muted);margin-top:8px}.code-lab{margin-top:20px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}.code-lab h2{font-size:19px;margin-bottom:5px}.code-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:12px 0}.code-tabs button{min-height:44px;padding:5px;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-size:12px}.code-tabs button[aria-pressed=true]{background:var(--green);color:var(--surface);border-color:transparent}.code-lab pre{background:#142827;color:#b3f5d8;border-radius:10px;padding:14px;overflow:auto;font:12px/1.65 ui-monospace,monospace;margin:10px 0;tab-size:2}.code-lab p{font-size:13px;color:var(--muted)}.code-lab h3{margin:8px 0 4px}.code-lab .eyebrow{font-size:10px}.result strong{min-width:66px}@media(prefers-reduced-motion:reduce){.worker,.tile.done{animation:none!important}}@media(max-width:350px){.control{padding:8px}.control-top{align-items:flex-start;flex-direction:column}.compare-row{grid-template-columns:72px 1fr 46px}}
 </style>
 </head>
 <body><main>
 <nav><a href="../">← clif code</a><span class="eyebrow">Lab / 01 · Golang</span></nav>
-<header><h1>go<span> race.</span></h1><p>Can eight workers finish the same work faster than one? Run the experiment and see for yourself.</p></header>
+<header><h1>go<span> race.</span></h1><p>Can <span id="hero-workers">8</span> workers finish the same work faster than one? Run the experiment and see for yourself.</p></header>
 <section class="panel" aria-labelledby="experiment-title">
 <h2 id="experiment-title">Same work. Different approach.</h2>
 <p class="panel-intro">Think of customers waiting at supermarket checkouts.</p>
@@ -22,16 +24,17 @@
 <div><div class="counters" aria-hidden="true"><span class="counter"></span><span class="counter"></span><span class="counter"></span><span class="counter"></span></div><strong>Multiple checkouts</strong><small>Several customers can be served at once.</small></div>
 </div>
 <div class="controls">
-<label class="control">Number of jobs<select id="jobs"><option>20</option><option selected>40</option><option>60</option><option>100</option></select></label>
-<label class="control">Concurrent workers<select id="workers"><option>2</option><option>4</option><option selected>8</option><option>16</option></select></label>
+<label class="control" for="jobs"><span class="control-top"><span>Jobs</span><output id="jobs-value" for="jobs">40</output></span><input id="jobs" type="range" min="10" max="100" step="10" value="40"><span class="range-ends"><span>10</span><span>100</span></span></label>
+<label class="control" for="workers"><span class="control-top"><span>Workers</span><output id="workers-value" for="workers">8</output></span><input id="workers" type="range" min="2" max="16" step="1" value="8"><span class="range-ends"><span>2</span><span>16</span></span></label>
 </div>
 <button id="run" disabled>Loading Go…</button>
 <p id="status" class="status" role="status">Getting the experiment ready.</p>
 <div class="lanes" aria-label="Measured results">
-<div class="lane" id="seq-lane"><div class="lanehead"><div><div class="lane-label">One at a time</div><div class="lane-sub">Sequential · 1 worker</div></div><span class="time" id="seq-time">—</span></div><div class="track" aria-hidden="true"><span class="fill" id="seq-fill"></span></div><div class="tiles" id="seq" aria-hidden="true"></div><div class="lanefoot"><span id="seq-count">0 / 40 jobs</span><span id="seq-state">Ready</span></div></div>
-<div class="lane concurrent" id="con-lane"><div class="lanehead"><div><div class="lane-label">At the same time</div><div class="lane-sub" id="con-label">Concurrent · 8 workers</div></div><span class="time" id="con-time">—</span></div><div class="track" aria-hidden="true"><span class="fill" id="con-fill"></span></div><div class="tiles" id="con" aria-hidden="true"></div><div class="lanefoot"><span id="con-count">0 / 40 jobs</span><span id="con-state">Ready</span></div></div>
+<div class="lane" id="seq-lane"><div class="lanehead"><div><div class="lane-label">One at a time</div><div class="lane-sub">Sequential · 1 worker</div></div><span class="time" id="seq-time">—</span></div><div class="worker-caption">Worker pool · activity illustration</div><div class="worker-pool" id="seq-workers" aria-hidden="true"></div><div class="track" aria-hidden="true"><span class="fill" id="seq-fill"></span></div><div class="tiles" id="seq" aria-hidden="true"></div><div class="lanefoot"><span id="seq-count">0 / 40 jobs</span><span id="seq-state">Ready</span></div></div>
+<div class="lane concurrent" id="con-lane"><div class="lanehead"><div><div class="lane-label">At the same time</div><div class="lane-sub" id="con-label">Concurrent · 8 workers</div></div><span class="time" id="con-time">—</span></div><div class="worker-caption">Worker pool · activity illustration</div><div class="worker-pool" id="con-workers" aria-hidden="true"></div><div class="track" aria-hidden="true"><span class="fill" id="con-fill"></span></div><div class="tiles" id="con" aria-hidden="true"></div><div class="lanefoot"><span id="con-count">0 / 40 jobs</span><span id="con-state">Ready</span></div></div>
 </div>
 <div class="result" aria-live="polite"><strong id="ratio">—</strong><p id="result">Run the experiment to see how much time concurrency saves on your device.</p></div>
+<div class="comparison" id="comparison" hidden><h3>Time comparison</h3><div class="compare-row"><span>One worker</span><div class="compare-track" aria-hidden="true"><span id="seq-bar"></span></div><strong id="seq-total">—</strong></div><div class="compare-row"><span>Many workers</span><div class="compare-track" aria-hidden="true"><span id="con-bar"></span></div><strong id="con-total">—</strong></div><p id="saved"></p></div>
 </section>
 <section class="learn" aria-labelledby="learn-title"><h2 id="learn-title">What did we just do?</h2>
 <div class="explain">
@@ -40,6 +43,9 @@
 <article><h3>03. Compare the time</h3><p>Both runs finish the same jobs. More overlapping waits often means less total time. That is concurrency.</p></article>
 </div>
 <div class="note"><strong>Why this matters:</strong> Imagine an app requesting information from several services. Instead of waiting for each reply before starting the next request, it can overlap the waiting. This is useful in backend systems, but more workers are not always better.</div>
+<section class="code-lab" aria-labelledby="code-title"><span class="eyebrow">Learn by exploring</span><h2 id="code-title">Three ideas behind the experiment.</h2><p>Tap each concept to see a small example of the Go code and what it does.</p><div class="code-tabs" role="group" aria-label="Go concepts"><button type="button" data-concept="0" aria-pressed="true">Goroutines</button><button type="button" data-concept="1" aria-pressed="false">Channels</button><button type="button" data-concept="2" aria-pressed="false">WaitGroup</button></div><div aria-live="polite"><h3 id="code-heading">Start a worker</h3><pre><code id="code-snippet">go func() {
+    // Do some work
+}()</code></pre><p id="code-explanation">The go keyword starts a lightweight task. Go can let other tasks make progress while this task waits.</p></div><p style="margin-top:10px">These are simplified examples; the <a href="https://github.com/CodeClif/Portfolio-website/blob/main/experiments/go-race/race.go">real worker pool</a> combines all three.</p></section>
 <details><summary>How it works in Go</summary><p>A goroutine is a lightweight task managed by Go. Channels pass jobs and results between goroutines. A WaitGroup helps Go know when all workers are finished. The actual Go program runs on your device through WebAssembly; JavaScript only displays the progress.</p><p>This experiment runs the two strategies separately, with the same simulated waiting workload. It is not a CPU benchmark, a real network test, or proof of multicore parallelism. Timing varies with your device and browser.</p></details>
 </section>
 <footer><span>Built with Go + WebAssembly</span><a href="https://github.com/CodeClif/Portfolio-website/tree/main/experiments/go-race">Read the Go source ↗</a></footer>
@@ -49,8 +55,25 @@
 const $=id=>document.getElementById(id);
 const button=$('run'),jobs=$('jobs'),workers=$('workers');
 let ready=false,running=false;
+const seconds=ms=>(ms/1000).toFixed(2)+'s';
+function pool(id,n){
+ $(id+'-workers').replaceChildren(...Array.from({length:n},(_,i)=>{const el=document.createElement('span');el.className='worker';el.style.setProperty('--i',i);el.textContent=i+1;return el;}));
+}
+const concepts=[
+ ['Start a worker','go func() {\n    // Do some work\n}()','The go keyword starts a lightweight task. Go can let other tasks make progress while this task waits.'],
+ ['Share a queue','jobs := make(chan int, 10)\njobs <- 1\njob := <-jobs','A channel is like a shared queue. One part of the program puts a job in, and a worker takes it out. The value here is just a job number.'],
+ ['Know when everyone is done','var wg sync.WaitGroup\nwg.Add(1)\ngo func() {\n    defer wg.Done()\n    // Do some work\n}()\nwg.Wait()','A WaitGroup counts unfinished workers. Add registers one, Done marks it finished, and Wait blocks until all registered workers have finished.']
+];
+document.querySelectorAll('[data-concept]').forEach(tab=>tab.addEventListener('click',()=>{
+ const [heading,code,explanation]=concepts[Number(tab.dataset.concept)];
+ document.querySelectorAll('[data-concept]').forEach(t=>t.setAttribute('aria-pressed',String(t===tab)));
+ $('code-heading').textContent=heading;$('code-snippet').textContent=code;$('code-explanation').textContent=explanation;
+}));
 function reset(){
  const n=Number(jobs.value);
+ $('jobs-value').textContent=jobs.value;$('workers-value').textContent=workers.value;$('hero-workers').textContent=workers.value;
+ $('comparison').hidden=true;
+ pool('seq',1);pool('con',Number(workers.value));
  for(const id of ['seq','con']){
   $(id).replaceChildren(...Array.from({length:n},()=>{const tile=document.createElement('span');tile.className='tile';return tile;}));
   $(id+'-time').textContent='—';
@@ -68,19 +91,29 @@ function runLane(id,n,w){
   let count=0;
   $(id+'-state').textContent='Running';
   $(id+'-lane').dataset.state='running';
-  const started=window.goRace(n,w,i=>{
+  const begin=performance.now();
+  let frame=0,settled=false;
+  const tick=()=>{if(settled)return;$(id+'-time').textContent=seconds(performance.now()-begin);frame=requestAnimationFrame(tick);};
+  tick();
+  const finish=()=>{settled=true;cancelAnimationFrame(frame);clearTimeout(watchdog);};
+  const watchdog=setTimeout(()=>{finish();ready=false;$(id+'-state').textContent='Interrupted';$(id+'-lane').dataset.state='ready';reject(new Error('Run timed out'));},30000);
+  let started;
+  try{started=window.goRace(n,w,i=>{
+   if(settled)return;
    const tile=$(id).children[i];
    if(tile&&!tile.classList.contains('done')){tile.classList.add('done');count++;}
    $(id+'-count').textContent=count+' / '+n+' jobs';
    $(id+'-fill').style.width=(100*count/n)+'%';
   },ms=>{
-   $(id+'-time').textContent=(ms/1000).toFixed(2)+'s';
+   if(settled)return;
+   finish();
+   $(id+'-time').textContent=seconds(ms);
    $(id+'-state').textContent='Finished';
    $(id+'-lane').dataset.state='finished';
    if(count!==n){reject(new Error('Incomplete run'));return;}
    resolve(ms);
-  });
-  if(!started)reject(new Error('Invalid run'));
+  });}catch(e){finish();reject(e);return;}
+  if(!started){finish();reject(new Error('Invalid run'));}
  });
 }
 button.addEventListener('click',async()=>{
@@ -94,11 +127,16 @@ button.addEventListener('click',async()=>{
   const b=await runLane('con',n,w);
   if(b>0&&a>b){$('ratio').textContent=(a/b).toFixed(1)+'×';$('result').textContent='Faster with '+w+' workers. The same '+n+' jobs finished '+((a-b)/1000).toFixed(2)+' seconds sooner.';}
   else{$('ratio').textContent='—';$('result').textContent='Concurrency did not save time in this run. Try again or change the worker count.';}
+  const longest=Math.max(a,b,1);
+  $('seq-bar').style.width=(100*a/longest)+'%';$('con-bar').style.width=(100*b/longest)+'%';
+  $('seq-total').textContent=seconds(a);$('con-total').textContent=seconds(b);
+  $('saved').textContent=a>b?'Time saved: '+seconds(a-b)+' ('+Math.round(100*(a-b)/a)+'% less waiting time).':'No time saved in this run.';
+  $('comparison').hidden=false;
   $('status').textContent='Both runs finished. Change the settings to try again.';
  }catch(e){$('status').textContent='Run failed. Refresh the page and try again.';}
  finally{running=false;jobs.disabled=workers.disabled=false;button.disabled=!ready;button.textContent=ready?'Run again':'Go unavailable';}
 });
-for(const control of [jobs,workers])control.addEventListener('change',()=>{reset();if(ready)$('status').textContent='Ready to compare the new settings.';});
+for(const control of [jobs,workers])control.addEventListener('input',()=>{reset();if(ready)$('status').textContent='Ready to compare the new settings.';});
 reset();
 (async()=>{try{
  const go=new Go();const response=await fetch('./race.wasm');
