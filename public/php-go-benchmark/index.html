@@ -38,7 +38,7 @@ function render(){
  $('metric-name').textContent=m.name;$('metric-direction').textContent=m.high?'Higher is better':'Lower is better';
  for(const [lang,values,value] of [['php',p,pm],['go',g,gm]]){$(lang+'-value').textContent=fmt(value,metric);$(lang+'-bar').style.width=(100*value/max)+'%';$(lang+'-range').textContent='Trial range: '+fmt(Math.min(...values),metric)+' – '+fmt(Math.max(...values),metric);}
  const phpWins=m.high?pm>gm:pm<gm;const ratio=Math.max(pm,gm)/Math.min(pm,gm);
- $('finding').textContent=pm===gm?'Same median result':(phpWins?'PHP':'Go')+' '+(m.high?'handled '+ratio.toFixed(2)+'× as many requests':'had '+ratio.toFixed(2)+'× lower median trial latency');
+ $('finding').textContent=pm===gm?'Same median result':(phpWins?'PHP':'Go')+' '+(m.high?'handled '+ratio.toFixed(2)+'× as many requests':'had '+((1-Math.min(pm,gm)/Math.max(pm,gm))*100).toFixed(1)+'% lower median trial latency');
  $('finding-detail').textContent='In this selected configuration only. Compare the other settings and the trial ranges before drawing a conclusion.';
  $('metric-table').replaceChildren(...Object.keys(metrics).map(k=>row([metrics[k].short,fmt(median(series('php',k)),k),fmt(median(series('go',k)),k)])));
  $('trials').replaceChildren(...p.map((v,i)=>row([String(i+1),fmt(v,metric),fmt(g[i],metric)])));
