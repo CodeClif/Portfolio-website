@@ -105,10 +105,10 @@ func newHandler() http.Handler {
 		ok, retry := quota.allow(time.Now())
 		if !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(retry))
-			fail(w, 429, "Shared demo quota exhausted. Try again later.")
+			fail(w, 429, "Demo quota for this server instance exhausted. Try again later.")
 			return
 		}
-		respond(w, 200, payload{"status": "allowed", "limit": "5 requests per 15 seconds (shared demo)"})
+		respond(w, 200, payload{"status": "allowed", "limit": "5 requests per 15 seconds per server instance"})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
