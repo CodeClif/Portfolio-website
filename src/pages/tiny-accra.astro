@@ -3,7 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
 <BaseLayout title="Tiny Accra" description="A BMX knockout race around tiny planets of Accra, Kumasi and Tamale." immersive={true}>
-  <div class="ta" id="ta">
+  <div class="ta" id="ta" data-base={base}>
     <canvas id="ta-canvas" aria-label="Tiny Accra race. Drag to steer, tap to jump, tap again in the air to spin."></canvas>
     <a class="ta-back" href={base} aria-label="Back to Clif Code">←</a>
     <p class="ta-loading" id="ta-loading">Building Accra…</p>
@@ -13,7 +13,19 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
       <p class="ta-cut" id="ta-cut"></p>
     </div>
     <p class="ta-big" id="ta-big" aria-live="polite"></p>
-    <p class="ta-hint" id="ta-hint">Drag to steer · Tap to jump · Tap in the air to spin</p>
+    <p class="ta-style" id="ta-style"></p>
+    <p class="ta-hint" id="ta-hint">Drag to steer · Jump off the lips · Swipe up or down in the air to flip</p>
+
+    <div class="ta-pads" id="ta-pads" hidden>
+      <div class="ta-left">
+        <button id="ta-brake" type="button" aria-label="Brake"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg><span>Brake</span></button>
+        <button id="ta-boost" type="button" aria-label="Boost"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><span>Boost</span></button>
+      </div>
+      <div class="ta-right">
+        <button id="ta-trick" type="button" aria-label="Trick. Tap for a style trick, swipe up or down to flip, sideways to spin"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.4 5M4 4v5h5"/></svg><span>Trick</span></button>
+        <button id="ta-jump" type="button" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>Jump</span></button>
+      </div>
+    </div>
 
     <div class="ta-menu" id="ta-menu" hidden>
       <div class="ta-card">
@@ -63,6 +75,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 
   .ta-big { position: absolute; left: 0; right: 0; top: 30%; margin: 0; text-align: center; font-size: clamp(2.2rem, 9vw, 3.6rem); font-weight: 900; letter-spacing: -.02em; text-shadow: 0 3px 18px rgba(0,0,0,.35); pointer-events: none; opacity: 0; transform: scale(.85); transition: opacity .18s, transform .25s cubic-bezier(.2,1.6,.4,1); }
   .ta-big.on { opacity: 1; transform: scale(1); }
+  .ta-big.long { font-size: clamp(1.4rem, 6.4vw, 2.4rem); padding: 0 14px; }
   .ta-hint { position: absolute; left: 16px; right: 16px; bottom: max(26px, env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: .8rem; font-weight: 650; text-shadow: 0 1px 6px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transition: opacity .5s; }
   .ta-hint.on { opacity: .95; }
 
@@ -87,4 +100,21 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   .ta-row { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; }
   .ta .ta-plain { background: rgba(255,255,255,.92) !important; color: #10161a !important; font-weight: 850; border-radius: 99px; padding: 14px 0; width: min(280px, 80vw); }
   .ta .ta-link { margin-top: 6px; font-weight: 650; opacity: .85; text-decoration: underline; text-underline-offset: 3px; }
+
+  .ta-style { position: absolute; right: 14px; top: max(16px, env(safe-area-inset-top)); margin: 0; font-weight: 850; font-size: .9rem; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0,0,0,.45); pointer-events: none; }
+  .ta-pads { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
+  .ta-pads > div { display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  .ta .ta-pads button { width: 66px; height: 66px; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 1px; background: rgba(18, 20, 26, .42); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1.5px solid rgba(255,255,255,.22); color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .08s, background .12s; }
+  .ta .ta-pads button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .ta .ta-pads button span { font-size: .6rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; opacity: .9; }
+  .ta .ta-pads button.down { transform: scale(.92); background: rgba(255,255,255,.3); }
+  .ta .ta-pads #ta-jump { width: 82px; height: 82px; background: rgba(232, 65, 47, .78); border-color: rgba(255,255,255,.35); }
+  .ta .ta-pads #ta-jump svg { width: 30px; height: 30px; }
+  .ta .ta-pads #ta-trick { margin-bottom: 26px; }
+  .ta .ta-pads #ta-boost { margin-bottom: 26px; background: conic-gradient(rgba(252, 209, 22, .85) calc(var(--meter, 0) * 360deg), rgba(18, 20, 26, .42) 0); }
+  .ta .ta-pads #ta-boost svg { fill: currentColor; stroke: none; }
+  .ta .ta-pads #ta-brake svg { fill: currentColor; stroke: none; }
+  .ta-hint { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 120px) !important; }
+  .ta::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.28)); }
+  @media (hover: hover) and (pointer: fine) { .ta-pads { opacity: .85; } }
 </style>

@@ -1,7 +1,8 @@
 // Every 3D thing in the game is built here from simple shapes, so the page downloads no models.
 // Things that never move are merged into one mesh each (one draw call); riders keep moving parts.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise3 } from './track.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const _c = new THREE.Color();
@@ -34,86 +35,112 @@ const cone = (r, h, seg = 10) => new THREE.ConeGeometry(r, h, seg);
 const ico = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
 
 // ---------- Rider on a BMX ----------
-// Faces +z, wheels on the ground at y = 0. Returns parts to animate.
+// Faces +z, wheels on the ground at y = 0. The parts are nested so tricks can move them:
+// `air` flips and spins the whole bike, `whip` swings the back end round (tailwhip),
+// `bars` spins the front end (barspin), and the body, arms and legs take poses.
 const SKIN = ['#5a3a26', '#6b4430', '#4a2f20', '#7a4e34', '#3f281c'];
-export function makeRider(jersey, helmet, seed = 0) {
+function numberTexture(n, bg, fg) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = fg; x.font = '900 84px "Arial Black", Impact, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(String(n).padStart(2, '0'), 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+export function makeRider(jersey, helmet, seed = 0, number = 7, frameColor = '#d8d8dc') {
   const g = new THREE.Group();
-  const lean = new THREE.Group(); g.add(lean); // tilts on turns
-  const spin = new THREE.Group(); lean.add(spin); // tricks in the air
-  const metal = new THREE.MeshStandardMaterial({ color: jersey === '#e8412f' ? '#1d1d1f' : '#2b2f36', roughness: 0.35, metalness: 0.7 });
-  const chrome = new THREE.MeshStandardMaterial({ color: '#c9ccd2', roughness: 0.25, metalness: 0.9 });
-  const rubber = new THREE.MeshStandardMaterial({ color: '#17171a', roughness: 0.9 });
-  const skin = new THREE.MeshStandardMaterial({ color: SKIN[seed % SKIN.length], roughness: 0.6 });
-  const shirt = new THREE.MeshStandardMaterial({ color: jersey, roughness: 0.75 });
-  const shorts = new THREE.MeshStandardMaterial({ color: '#23262d', roughness: 0.85 });
-  const hat = new THREE.MeshStandardMaterial({ color: helmet, roughness: 0.35, metalness: 0.15 });
-  const shoe = new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.7 });
+  const lean = new THREE.Group(); g.add(lean);
+  const air = new THREE.Group(); air.position.y = 0.62; lean.add(air);
+  const rig = new THREE.Group(); rig.position.y = -0.62; air.add(rig);
+  const whipPivot = new THREE.Group(); whipPivot.position.z = 0.4; rig.add(whipPivot);
+  const whip = new THREE.Group(); whipPivot.add(whip);
+  const rear = new THREE.Group(); rear.position.z = -0.4; whip.add(rear);
+  const barsPivot = new THREE.Group(); barsPivot.position.z = 0.4; rig.add(barsPivot);
+  const bars = new THREE.Group(); barsPivot.add(bars);
+  const front = new THREE.Group(); front.position.z = -0.4; bars.add(front);
 
-  const R = 0.3;
-  const wheel = () => {
-    const w = new THREE.Group();
-    w.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.055, 8, 22), rubber));
-    w.add(new THREE.Mesh(new THREE.TorusGeometry(R - 0.05, 0.015, 4, 22), chrome));
-    for (let i = 0; i < 5; i++) {
-      const sp = new THREE.Mesh(cyl(0.008, 0.008, R * 2 - 0.1, 3), chrome);
-      sp.rotation.z = (i / 5) * Math.PI; w.add(sp);
-    }
-    w.add(new THREE.Mesh(cyl(0.04, 0.04, 0.1, 8).rotateX(Math.PI / 2), chrome));
-    w.children.forEach((c) => (c.rotation.y += Math.PI / 2));
+  const paint = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.3, metalness: 0.6 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#c9ccd2', roughness: 0.22, metalness: 0.95 });
+  const rubber = new THREE.MeshStandardMaterial({ color: '#1a1a1c', roughness: 0.95 });
+  const skin = new THREE.MeshStandardMaterial({ color: SKIN[seed % SKIN.length], roughness: 0.6 });
+  const shirt = new THREE.MeshStandardMaterial({ color: jersey, roughness: 0.8 });
+  const pants = new THREE.MeshStandardMaterial({ color: '#2a2e36', roughness: 0.85 });
+  const hat = new THREE.MeshStandardMaterial({ color: helmet, roughness: 0.3, metalness: 0.1 });
+  const visor = new THREE.MeshStandardMaterial({ color: '#111318', roughness: 0.15, metalness: 0.5 });
+  const shoe = new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.7 });
+  const glove = new THREE.MeshStandardMaterial({ color: '#1d1d1f', roughness: 0.8 });
+
+  const R = 0.31;
+  const wheel = (parent, z) => {
+    const w = new THREE.Group(); w.position.set(0, R + 0.04, z); parent.add(w);
+    const tyre = new THREE.Mesh(new THREE.TorusGeometry(R, 0.06, 8, 26), rubber); tyre.rotation.y = Math.PI / 2; w.add(tyre);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R - 0.055, 0.016, 4, 26), chrome); rim.rotation.y = Math.PI / 2; w.add(rim);
+    for (let i = 0; i < 9; i++) { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, R * 2 - 0.12, 3), chrome); sp.rotation.x = (i / 9) * Math.PI; w.add(sp); }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), chrome); hub.rotation.z = Math.PI / 2; w.add(hub);
+    for (const sx of [-1, 1]) { const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 8), chrome); peg.rotation.z = Math.PI / 2; peg.position.x = sx * 0.11; w.add(peg); }
     return w;
   };
-  const back = wheel(), front = wheel();
-  back.position.set(0, R + 0.03, -0.5); front.position.set(0, R + 0.03, 0.52);
-  spin.add(back, front);
-  const tube = (a, b, r, mat) => {
+  const back = wheel(rear, -0.5), frontWheel = wheel(front, 0.52);
+  const tube = (parent, a, b, r, mat) => {
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
-    const m = new THREE.Mesh(cyl(r, r, va.distanceTo(vb), 6), mat);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, va.distanceTo(vb), 8), mat);
     m.position.copy(va).add(vb).multiplyScalar(0.5);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize());
-    spin.add(m); return m;
+    parent.add(m); return m;
   };
-  const by = R + 0.03;
-  tube([0, by, -0.5], [0, 0.42, -0.05], 0.025, metal); // chain stay
-  tube([0, 0.42, -0.05], [0, 0.72, -0.18], 0.028, metal); // seat tube
-  tube([0, 0.72, -0.18], [0, by, -0.5], 0.022, metal); // seat stay
-  tube([0, 0.42, -0.05], [0, 0.8, 0.42], 0.03, metal); // down tube
-  tube([0, 0.72, -0.18], [0, 0.8, 0.42], 0.028, metal); // top tube
-  tube([0, by, 0.52], [0, 0.98, 0.38], 0.022, chrome); // fork
-  tube([-0.28, 1.02, 0.36], [0.28, 1.02, 0.36], 0.018, chrome); // bars
-  tube([0, 0.82, 0.4], [0, 1.02, 0.36], 0.02, chrome);
-  const seat = new THREE.Mesh(box(0.1, 0.04, 0.24), rubber); seat.position.set(0, 0.76, -0.2); spin.add(seat);
-  for (const sx of [-1, 1]) { const grip = new THREE.Mesh(cyl(0.025, 0.025, 0.1, 6).rotateZ(Math.PI / 2), rubber); grip.position.set(sx * 0.26, 1.02, 0.36); spin.add(grip); }
-
-  // Body: standing on the pedals, leaning forward.
-  const body = new THREE.Group(); body.position.set(0, 0.95, -0.02); spin.add(body);
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.36, 4, 10), shirt);
-  torso.rotation.x = 0.95; torso.position.set(0, 0.26, 0.12); torso.scale.set(1.05, 1, 0.82); body.add(torso);
-  const neck = new THREE.Mesh(cyl(0.06, 0.07, 0.12, 8), skin); neck.position.set(0, 0.5, 0.36); neck.rotation.x = 0.6; body.add(neck);
-  const head = new THREE.Mesh(ball(0.12, 12, 10), skin); head.position.set(0, 0.58, 0.44); body.add(head);
-  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hat);
-  lid.position.set(0, 0.6, 0.43); lid.rotation.x = 0.35; body.add(lid);
-  const visor = new THREE.Mesh(box(0.2, 0.025, 0.09), hat); visor.position.set(0, 0.63, 0.58); visor.rotation.x = 0.2; body.add(visor);
-  for (const sx of [-1, 1]) { // arms to the bars
-    const a = new THREE.Vector3(sx * 0.17, 0.38, 0.28), b = new THREE.Vector3(sx * 0.25, 0.06, 0.38);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, a.distanceTo(b) - 0.06, 3, 6), shirt);
-    arm.position.copy(a).add(b).multiplyScalar(0.5);
-    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    body.add(arm);
-    const hand = new THREE.Mesh(ball(0.04, 6, 5), skin); hand.position.copy(b); body.add(hand);
+  const by = R + 0.04;
+  for (const sx of [-0.045, 0.045]) { tube(rear, [sx, by, -0.5], [sx * 0.5, 0.4, -0.04], 0.018, paint); tube(rear, [sx, by, -0.5], [sx * 0.4, 0.74, -0.16], 0.016, paint); }
+  tube(rear, [0, 0.4, -0.04], [0, 0.76, -0.17], 0.026, paint);
+  tube(rear, [0, 0.4, -0.04], [0, 0.82, 0.38], 0.03, paint);
+  tube(rear, [0, 0.74, -0.16], [0, 0.84, 0.38], 0.026, paint);
+  tube(rear, [0, 0.76, 0.39], [0, 0.95, 0.37], 0.036, paint); // head tube
+  const sprocket = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.015, 16), chrome); sprocket.rotation.z = Math.PI / 2; sprocket.position.set(0.05, 0.4, -0.04); rear.add(sprocket);
+  const crank = new THREE.Group(); crank.position.set(0, 0.4, -0.04); rear.add(crank);
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.17, 0.03), chrome); arm.position.set(sx * 0.08, sx * 0.08, 0); crank.add(arm);
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.08), rubber); pedal.position.set(sx * 0.13, sx * 0.16, 0); crank.add(pedal);
   }
-  const shortsMesh = new THREE.Mesh(box(0.3, 0.16, 0.26), shorts); shortsMesh.position.set(0, 0.02, -0.04); body.add(shortsMesh);
-  // Legs pedal: hip -> knee -> foot on a crank.
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.26), rubber); seat.position.set(0, 0.79, -0.21); seat.rotation.x = 0.15; rear.add(seat);
+  for (const sx of [-0.04, 0.04]) tube(front, [sx, by, 0.52], [sx * 0.5, 0.96, 0.38], 0.017, chrome); // fork
+  tube(front, [0, 0.96, 0.38], [0, 1.08, 0.36], 0.022, chrome); // stem
+  tube(front, [-0.3, 1.1, 0.33], [0.3, 1.1, 0.33], 0.016, chrome); // bars
+  tube(front, [-0.15, 1.02, 0.36], [0.15, 1.02, 0.36], 0.012, chrome); // crossbar
+  for (const sx of [-1, 1]) { tube(front, [sx * 0.1, 1.02, 0.36], [sx * 0.15, 1.1, 0.33], 0.014, chrome); const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.11, 8), rubber); grip.rotation.z = Math.PI / 2; grip.position.set(sx * 0.27, 1.1, 0.33); front.add(grip); }
+
+  // rider
+  const body = new THREE.Group(); body.position.set(0, 0.96, -0.04); rig.add(body);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.36, 4, 12), shirt);
+  torso.rotation.x = 0.9; torso.position.set(0, 0.27, 0.12); torso.scale.set(1.1, 1, 0.8); body.add(torso);
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ map: numberTexture(number, jersey, jersey === '#f4f1ea' ? '#1d1d1f' : '#ffffff'), roughness: 0.8 }));
+  num.position.set(0, 0.06, -0.135); num.rotation.y = Math.PI; torso.add(num);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.1, 8), skin); neck.position.set(0, 0.52, 0.37); neck.rotation.x = 0.6; body.add(neck);
+  const head = new THREE.Group(); head.position.set(0, 0.62, 0.45); body.add(head);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 12), hat); shell.scale.set(0.95, 0.95, 1.08); head.add(shell);
+  const chin = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.045, 6, 12, Math.PI), hat); chin.rotation.set(Math.PI / 2 + 0.2, 0, 0); chin.position.set(0, -0.07, 0.06); head.add(chin);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.168, 14, 8, -0.9, 1.8, 1.2, 0.55), visor); glass.rotation.y = 0; glass.position.z = 0.012; head.add(glass);
+  const peak = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 0.12), hat); peak.position.set(0, 0.09, 0.17); peak.rotation.x = -0.25; head.add(peak);
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(sx * 0.17, 0.4, 0.28); body.add(sh);
+    const to = new THREE.Vector3(sx * 0.09, -0.3, 0.06);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, to.length() - 0.05, 3, 8), shirt);
+    arm.position.copy(to).multiplyScalar(0.5); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().normalize()); sh.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), glove); hand.position.copy(to); sh.add(hand);
+    arms.push({ sh, side: sx });
+  }
   const legs = [];
   for (const sx of [-1, 1]) {
     const hip = new THREE.Group(); hip.position.set(sx * 0.1, 0.0, -0.02); body.add(hip);
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.3, 3, 6), shorts); thigh.position.y = -0.19; hip.add(thigh);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.28, 3, 8), pants); thigh.position.y = -0.19; hip.add(thigh);
     const knee = new THREE.Group(); knee.position.y = -0.38; hip.add(knee);
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.3, 3, 6), skin); shin.position.y = -0.18; knee.add(shin);
-    const foot = new THREE.Mesh(box(0.08, 0.06, 0.18), shoe); foot.position.set(0, -0.37, 0.04); knee.add(foot);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.28, 3, 8), pants); shin.position.y = -0.17; knee.add(shin);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.2), shoe); foot.position.set(0, -0.37, 0.04); knee.add(foot);
     legs.push({ hip, knee, side: sx });
   }
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
-  return { group: g, lean, spin, back, front, body, legs };
+  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.24), pants); hips.position.set(0, 0.02, -0.03); body.add(hips);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, lean, air, whip, bars, rear, front, back, frontWheel, crank, body, legs, arms, head };
 }
 
 // ---------- Vehicles and animals (face +z) ----------
@@ -412,4 +439,146 @@ export function billboard() {
   const face = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 2.7), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
   face.position.set(0, 4.6, 0.1); g.add(face);
   return g;
+}
+
+// ---------- More traffic ----------
+// Ghana taxi: any colour body with yellow corner panels.
+export function taxi(body = '#c8202a') {
+  const k = new Kit();
+  k.add(box(1.75, 0.62, 4.1), body, { y: 0.62 });
+  k.add(box(1.6, 0.55, 2.1), body, { y: 1.18, z: -0.2 });
+  k.add(box(1.62, 0.45, 1.95), '#1f2a36', { y: 1.2, z: -0.2 });
+  for (const z of [1.75, -1.75]) for (const x of [-0.88, 0.88]) k.add(box(0.03, 0.55, 0.7), '#fcd116', { x, y: 0.64, z });
+  k.add(box(1.76, 0.22, 0.04), '#fcd116', { y: 0.7, z: 2.06 }).add(box(1.76, 0.22, 0.04), '#fcd116', { y: 0.7, z: -2.06 });
+  for (const [x, z] of [[-0.82, 1.3], [0.82, 1.3], [-0.82, -1.3], [0.82, -1.3]]) k.add(cyl(0.33, 0.33, 0.24, 12), '#151515', { x, z, y: 0.33, rz: Math.PI / 2 });
+  k.add(box(0.3, 0.12, 0.04), '#ffe9a6', { x: -0.6, y: 0.75, z: 2.07 }).add(box(0.3, 0.12, 0.04), '#ffe9a6', { x: 0.6, y: 0.75, z: 2.07 });
+  k.add(box(0.5, 0.14, 0.3), '#f4f1ea', { y: 1.52, z: -0.2 }); // TAXI sign on the roof
+  return k.build();
+}
+
+// ---------- Plants made of leaf cards (the leaf picture is a 2 x 2 atlas) ----------
+const CELL = [[0, 0.5], [0.5, 0.5], [0, 0], [0.5, 0]]; // u0, v0 of each picture
+function card(size, cell, centre, outward, rand, anchorBottom = false) {
+  const g = new THREE.PlaneGeometry(size, size);
+  if (anchorBottom) g.translate(0, size / 2, 0);
+  const uv = g.attributes.uv, [u0, v0] = CELL[cell];
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * 0.5, v0 + uv.getY(i) * 0.5);
+  g.rotateZ(rand() * Math.PI * 2);
+  g.lookAt(outward);
+  g.translate(centre.x, centre.y, centre.z);
+  return g;
+}
+// soft, round lighting: every vertex of a leaf clump points away from the clump's middle
+function puffNormals(g, mid) {
+  const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).sub(mid).normalize(); v.y = v.y * 0.7 + 0.3; v.normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+}
+function clump(list, mid, radius, count, size, cell, rand, flat = 1) {
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const d = new THREE.Vector3().randomDirection(); d.y *= flat;
+    const c = mid.clone().addScaledVector(d, radius * (0.35 + rand() * 0.65));
+    const out = c.clone().add(d.clone().multiplyScalar(2).add(new THREE.Vector3((rand() - 0.5) * 2, rand() - 0.2, (rand() - 0.5) * 2)));
+    parts.push(card(size * (0.75 + rand() * 0.5), cell, c, out, rand));
+  }
+  const g = mergeGeometries(parts); parts.forEach((p) => p.dispose());
+  puffNormals(g, mid);
+  list.push(g);
+}
+function trunkGeo(pts, r0, r1) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const g = new THREE.TubeGeometry(curve, 8, 1, 7, false);
+  // taper: scale each ring
+  const p = g.attributes.position, seg = 8, ring = 8;
+  for (let i = 0; i <= seg; i++) {
+    const c = curve.getPointAt(i / seg), r = r0 + (r1 - r0) * (i / seg);
+    for (let j = 0; j < ring; j++) {
+      const k = i * ring + j; const v = new THREE.Vector3().fromBufferAttribute(p, k).sub(c).multiplyScalar(r).add(c);
+      p.setXYZ(k, v.x, v.y, v.z);
+    }
+  }
+  g.computeVertexNormals();
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, uv.getY(i));
+  return g;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+export function plant(type, rand) {
+  const trunks = [], leaves = [];
+  if (type === 'tropical' || type === 'forest') {
+    const tall = type === 'forest' ? 6.5 + rand() * 3 : 3.4 + rand() * 1.4;
+    const cell = type === 'forest' ? 1 : 0;
+    trunks.push(trunkGeo([V(0, 0, 0), V(rand() * 0.4 - 0.2, tall * 0.5, rand() * 0.4 - 0.2), V(rand() * 0.6 - 0.3, tall, rand() * 0.6 - 0.3)], type === 'forest' ? 0.42 : 0.24, 0.12));
+    const lobes = type === 'forest' ? 5 : 4;
+    for (let i = 0; i < lobes; i++) {
+      const a = (i / lobes) * Math.PI * 2 + rand();
+      const r = i === 0 ? 0 : (type === 'forest' ? 2.2 : 1.3);
+      const mid = V(Math.cos(a) * r, tall + (i === 0 ? 0.6 : -0.2 + rand() * 0.6), Math.sin(a) * r);
+      if (i) trunks.push(trunkGeo([V(0, tall * 0.75, 0), mid.clone().multiplyScalar(0.6).setY(tall * 0.92), mid.clone().setY(mid.y - 0.3)], 0.1, 0.05));
+      clump(leaves, mid, type === 'forest' ? 2.3 : 1.5, type === 'forest' ? 16 : 12, type === 'forest' ? 2.6 : 1.9, cell, rand, 0.55);
+    }
+  } else if (type === 'savanna') {
+    const tall = 1.8 + rand() * 0.8;
+    trunks.push(trunkGeo([V(0, 0, 0), V(0.2, tall * 0.6, 0), V(-0.1, tall, 0.1)], 0.18, 0.1));
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + rand(); clump(leaves, V(Math.cos(a) * 0.9, tall + 0.4 + rand() * 0.4, Math.sin(a) * 0.9), 1.1, 9, 1.6, 2, rand, 0.5); }
+  } else if (type === 'baobab') {
+    const tall = 4.5 + rand() * 1.5;
+    trunks.push(trunkGeo([V(0, 0, 0), V(0, tall * 0.5, 0), V(0, tall, 0)], 1.35, 0.85));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rand() * 0.5;
+      const tip = V(Math.cos(a) * 2.8, tall + 1.4 + rand(), Math.sin(a) * 2.8);
+      trunks.push(trunkGeo([V(Math.cos(a) * 0.5, tall - 0.3, Math.sin(a) * 0.5), V(Math.cos(a) * 1.5, tall + 0.8, Math.sin(a) * 1.5), tip], 0.3, 0.1));
+      clump(leaves, tip, 0.8, 5, 1.3, 2, rand, 0.6);
+    }
+  } else if (type === 'palm') {
+    const tall = 5 + rand() * 3, lean = 0.6 + rand() * 1.2, dirA = rand() * Math.PI * 2;
+    const top = V(Math.cos(dirA) * lean, tall, Math.sin(dirA) * lean);
+    trunks.push(trunkGeo([V(0, 0, 0), V(Math.cos(dirA) * lean * 0.2, tall * 0.5, Math.sin(dirA) * lean * 0.2), top], 0.24, 0.16));
+    const parts = [];
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + rand() * 0.3, L = 2.8 + rand() * 0.7;
+      const g = new THREE.PlaneGeometry(L * 0.75, L); g.translate(0, L / 2, 0);
+      const uv = g.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, 0.5 + uv.getX(j) * 0.5, uv.getY(j) * 0.5);
+      // bend the frond: tip droops
+      const p = g.attributes.position;
+      for (let j = 0; j < p.count; j++) { const t = p.getY(j) / L; p.setZ(j, -t * t * L * 0.55); }
+      g.rotateX(1.05 + rand() * 0.35); g.rotateY(a); g.translate(top.x, top.y, top.z);
+      parts.push(g);
+    }
+    const fr = mergeGeometries(parts); parts.forEach((p) => p.dispose()); fr.computeVertexNormals(); leaves.push(fr);
+  } else if (type === 'bush') {
+    clump(leaves, V(0, 0.7, 0), 0.9, 8, 1.4, rand() < 0.5 ? 0 : 1, rand, 0.6);
+  }
+  const out = {
+    trunk: trunks.length ? mergeGeometries(trunks) : null,
+    leaves: leaves.length ? mergeGeometries(leaves) : null
+  };
+  trunks.forEach((t) => t.dispose()); leaves.forEach((l) => l.dispose());
+  return out;
+}
+
+// crossed cards of grass
+export function tuftGeo() {
+  const a = new THREE.PlaneGeometry(1, 0.8); a.translate(0, 0.4, 0);
+  const b = a.clone(); b.rotateY(Math.PI / 2);
+  const c = a.clone(); c.rotateY(Math.PI / 4);
+  const g = mergeGeometries([a, b, c]);
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); // lit like the ground
+  return g;
+}
+
+// a lumpy boulder, flattened underneath
+export function rockGeo(seed, detail = 3) {
+  const g = new THREE.IcosahedronGeometry(1, detail);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const n = noise3(v.x * 1.6 + seed, v.y * 1.6, v.z * 1.6) * 0.55 + noise3(v.x * 4 + seed, v.y * 4, v.z * 4) * 0.2;
+    v.multiplyScalar(0.75 + n);
+    if (v.y < -0.2) v.y = -0.2 + (v.y + 0.2) * 0.2;
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.deleteAttribute('uv');
+  const m = mergeVertices(g); g.dispose(); m.computeVertexNormals();
+  return m;
 }
