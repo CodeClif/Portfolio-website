@@ -16,3 +16,11 @@ jobs:
           persist-credentials: false
       - run: go version && php -v && python3 --version
       - run: python3 experiments/migration-lab/verify.py
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 experiments/migration-lab/verify_hosted.py
