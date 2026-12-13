@@ -1,11 +1,11 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
 const base = import.meta.env.BASE_URL;
 const url = (path: string) => `${base.replace(/\/$/, '')}/${path}/`;
 const experiments = [
   { number: '01', title: 'Go Race', summary: 'One queue. Two strategies.', topic: 'Concurrency', href: url('go-race'), kind: 'race', external: false, preview: false },
   { number: '02', title: 'Backend Lab', summary: 'Send requests to a real Go API.', topic: 'HTTP & APIs', href: 'https://clifcode-go-backend-lab.vercel.app/', kind: 'backend', external: true, preview: false },
-  { number: '03', title: 'PHP vs Go', summary: 'Same workload. Real measurements.', topic: 'Benchmarking', href: 'https://clifcode-php-go-benchmark.vercel.app/', kind: 'benchmark', external: true, preview: true },
+  { number: '03', title: 'PHP vs Go', summary: 'Same workload. Real measurements.', topic: 'Benchmarking', href: 'https://clifcode-php-go-benchmark.vercel.app/', kind: 'benchmark', external: true, preview: false },
 ];
 ---
 <BaseLayout title="Experiments" current="Experiments" description="Interactive engineering experiments by Clifford James. Explore concurrency, live APIs and performance measurements.">
@@ -18,7 +18,7 @@ const experiments = [
       {experiments.map(lab => (
         <a class:list={['lab-card', lab.kind]} href={lab.href} target="_blank" rel="noopener noreferrer" aria-label={`${lab.title}${lab.preview ? ' (preview)' : ''} — opens in a new tab`}>
           <div class="lab-art" aria-hidden="true">
-            <div class="art-meta"><span>LAB / {lab.number}</span><span>{lab.preview ? 'PREVIEW' : 'GO'}</span></div>
+            <div class="art-meta"><span>LAB / {lab.number}</span><span>{lab.preview ? 'PREVIEW' : lab.kind === 'benchmark' ? 'PHP / GO' : 'GO'}</span></div>
             {lab.kind === 'race' ? (
               <svg viewBox="0 0 280 112" fill="none">
                 <g stroke="currentColor" stroke-width="1" opacity=".2"><path d="M12 22H268M12 53H268M12 84H268"/></g>
