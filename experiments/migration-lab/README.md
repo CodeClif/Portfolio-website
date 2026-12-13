@@ -1,0 +1,3 @@
+# Migration Lab — first slice
+
+A synthetic PHP order-quote endpoint ported to Go. Both implement the same JSON contract and integer-pesewa pricing rules (no floating-point money). Run `python3 verify.py` with PHP CLI, Python and Go 1.23+. The test compares HTTP status and JSON response against explicit fixtures for both actual servers. This is a first slice, not a complete application: no persistent orders, login, database, production cutover or performance claim. Stock values are synthetic and quotes do not reserve stock. Next steps: persistent CRUD, authentication and sessions, dual-run comparison and migration routing.
