@@ -146,3 +146,90 @@ p.write_text(p.read_text().replace('</head>', '''    <style>
         html.input-filter-intro body .map-trigger .button-inner, html.input-filter-cinematic body .map-trigger .button-inner { transform: translateX(-100%); }
     </style>
 </head>''', 1))
+
+# ---------- speed ----------
+# Drop what only Bruno's debug and analysis tools need (about a third of the code).
+p = src / 'Game/Debug.js'
+s = p.read_text()
+s = s.replace("import { Pane } from 'tweakpane'\nimport * as EssentialsPlugin from '@tweakpane/plugin-essentials'\nimport * as CamerakitPlugin from '@tweakpane/plugin-camerakit'\n", '')
+s = s.replace("this.active = location.hash.match(/debug/i)", "this.active = false")
+assert 'tweakpane' not in s
+p.write_text(s)
+sub('Game/Rendering.js', "import { Inspector } from 'three/addons/inspector/Inspector.js'\n", '')
+sub('Game/Rendering.js', "this.renderer.inspector = new Inspector()", "")
+p = src / 'Game/Game.js'
+s = p.read_text()
+s = s.replace("import { PreRenderer } from './PreRenderer.js'\n", '')
+p.write_text(s)
+for path in src.rglob('*.js'):
+    s = path.read_text()
+    if "from 'three/src/math/MathUtils.js'" in s:
+        s = re.sub(r"import \{ ([\w, ]+) \} from 'three/src/math/MathUtils\.js'", r"import { MathUtils } from 'three/webgpu'\nconst { \1 } = MathUtils", s)
+        path.write_text(s)
+# the multiplayer server is off, so its message packer (and Node's crypto copy) can go
+sub('Game/Server.js', "import msgpack from 'msgpack-lite'\n", "const msgpack = { encode: () => null, decode: () => ({}) }\n")
+p = root / 'vite.config.js'
+s = p.read_text()
+assert 'nodePolyfills(),' in s
+s = s.replace('nodePolyfills(),', "nodePolyfills({ exclude: [ 'crypto' ] }),")
+s = s.replace('export default {', "export default {\n    resolve: { alias: { crypto: new URL('./sources/empty.js', import.meta.url).pathname } },", 1)
+p.write_text(s)
+(src / 'empty.js').write_text('export default {}\n')
+
+# Fonts from the world itself: no wait on Google, and they work offline.
+shutil.copytree(overlay / 'fonts', static / 'fonts/web')
+p = src / 'index.html'
+s = p.read_text()
+s, n = re.subn(r'\s*<link rel="preconnect" href="https://fonts\.g[^>]*>', '', s)
+assert n == 2
+s, n = re.subn(r'\s*<link href="https://fonts\.googleapis\.com[^>]*>', '', s)
+assert n == 1 and 'googleapis' not in s
+fonts = """
+    <style>
+        @font-face { font-family: 'Nunito'; font-style: normal; font-weight: 200 1000; font-display: swap; src: url(fonts/web/nunito.woff2) format('woff2'); }
+        @font-face { font-family: 'Amatic SC'; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/web/amatic-sc-700.woff2) format('woff2'); }
+    </style>"""
+s = s.replace('</head>', fonts + '\n</head>', 1)
+
+# Start every download at once, with the exact addresses the game asks for (Bruno's started at
+# the site root, which is wrong here, and without the ?cb=1 the game adds, so they came twice).
+s, n = re.subn(r'\n\s*<link rel="preload" href="/[^"]*" as="fetch" crossorigin>', '', s)
+assert n == 4
+game = (src / 'Game/Game.js').read_text()
+wanted = []
+for m in re.finditer(r"`([\w/]+)(\$\{compressedModelSuffix\}\.glb|\.\$\{compressedTextureExtension\})(\$\{cb\})?`", game):
+    path = m.group(1) + ('-compressed.glb' if 'glb' in m.group(2) else '.ktx') + ('?cb=1' if m.group(3) else '')
+    if (static / path.split('?')[0]).exists():
+        wanted.append(path)
+assert len(wanted) > 25, wanted
+for path in ('draco/draco_wasm_wrapper.js', 'draco/draco_decoder.wasm', 'basis/basis_transcoder.js', 'basis/basis_transcoder.wasm'):
+    assert (static / path).exists(), path
+    wanted.append(path)
+links = ''.join(f'\n    <link rel="preload" href="{path}" as="fetch" crossorigin>' for path in wanted)
+s = s.replace('</head>', links + '\n</head>', 1)
+p.write_text(s)
+
+# the physics engine downloads alongside everything else instead of after
+sub('Game/Game.js', "        // Load and init RAPIER\n        const rapierPromise = import('@dimforge/rapier3d')\n", '')
+sub('Game/Game.js', "        // Setup\n        this.domElement", "        const rapierPromise = import('@dimforge/rapier3d')\n\n        // Setup\n        this.domElement")
+
+# phones: a lighter picture (Bruno's was up to twice the screen's size), adjusted while you play
+sub('Game/Viewport.js', "this.pixelRatioMax = 2\n        this.pixelRatio = Math.min(this.pixelRatioPure, this.pixelRatioMax)",
+    "this.pixelRatioMax = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? 1.5 : 2\n        this.pixelRatio = Math.min(this.pixelRatioPure, this.pixelRatioMax, this.pixelRatioCap ?? 9)")
+shutil.copy(overlay / 'smooth.js', src / 'Game/Smooth.js')
+sub('Game/Game.js', "import ", "import { Smooth, warmUp } from './Smooth.js'\nimport ")
+sub('Game/Game.js', "        if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)\n            PreRenderer.render()\n",
+    "        warmUp()\n        this.smooth = new Smooth()\n")
+
+# the round map in the corner
+shutil.copy(overlay / 'minimap.js', src / 'Game/Minimap.js')
+sub('Game/Game.js', "import ", "import { Minimap, minimapStyle } from './Minimap.js'\nimport ")
+sub('Game/Game.js', "        this.smooth = new Smooth()\n", """        this.smooth = new Smooth()
+        document.head.append(Object.assign(document.createElement('style'), { textContent: minimapStyle }))
+        if(!this.map.initiated) this.map.init()
+        this.minimap = new Minimap(this.map.locations.items.map((item) =>
+        {
+            const at = this.respawns.getByName(item.respawnName).position
+            return { name: item.name.replace(/<br ?\\/?>/g, ''), x: at.x, z: at.z }
+        }))
+""")

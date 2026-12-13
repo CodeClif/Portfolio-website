@@ -6,23 +6,57 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clif Code</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Nunito:wght@400;700;900&display=block" rel="stylesheet">
     
     <meta name="apple-mobile-web-app-title" content="Clif Code" />
-
-    <link rel="preload" href="./respawns/respawnsReferences-compressed.glb" as="fetch" crossorigin>
-    <link rel="preload" href="./behindTheScene/stars.ktx" as="fetch" crossorigin>
-    <link rel="preload" href="./intro/sound.ktx" as="fetch" crossorigin>
-    <link rel="preload" href="./palette.ktx" as="fetch" crossorigin>
     
     <!-- Analytics -->
     <style>.js-navigation-item[data-name=circuit],.js-navigation-item[data-name=whispers]{display:none!important}html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}</style>
     <style>body .map-trigger{top:auto;left:0;right:auto;bottom:calc(16px + env(safe-area-inset-bottom))}html.input-filter-menu body .map-trigger .button-inner,html.input-filter-modal body .map-trigger .button-inner,html.input-filter-intro body .map-trigger .button-inner,html.input-filter-cinematic body .map-trigger .button-inner{transform:translate(-100%)}</style>
-  <script type="module" crossorigin src="./assets/index-BA_kqY9J.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/dist-BiW6BJVu.js">
+
+    <style>@font-face{font-family:Nunito;font-style:normal;font-weight:200 1000;font-display:swap;src:url(fonts/web/nunito.woff2)format("woff2")}@font-face{font-family:Amatic SC;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/web/amatic-sc-700.woff2)format("woff2")}</style>
+
+    <link rel="preload" href="respawns/respawnsReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="behindTheScene/stars.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="intro/sound.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="palette.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="foliage/foliageSDF.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="bushes/bushesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="vehicle/default-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="playground/playgroundVisual-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="playground/playgroundPhysical-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="flowers/flowersReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="bricks/bricks-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="fences/fences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="benches/benches-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="explosiveCrates/explosiveCrates-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="lanterns/lanterns-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="terrain/terrain.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="terrain/terrain-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="floor/slabs.ktx" as="fetch" crossorigin>
+    <link rel="preload" href="birchTrees/birchTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="birchTrees/birchTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="oakTrees/oakTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="oakTrees/oakTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="cherryTrees/cherryTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="cherryTrees/cherryTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="scenery/scenery-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="areas/areas-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="poleLights/poleLights-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="whispers/whisperFlame.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="areas/satanStar.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="tornado/tornadoPathReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="overlay/overlayPattern.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="interactivePoints/interactivePointsKeyIconCross.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="interactivePoints/interactivePointsKeyIconEnter.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="interactivePoints/interactivePointsKeyIconA.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="jukebox/jukeboxMusicNotes.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="achievements/glyphs.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="draco/draco_wasm_wrapper.js" as="fetch" crossorigin>
+    <link rel="preload" href="draco/draco_decoder.wasm" as="fetch" crossorigin>
+    <link rel="preload" href="basis/basis_transcoder.js" as="fetch" crossorigin>
+    <link rel="preload" href="basis/basis_transcoder.wasm" as="fetch" crossorigin>
+  <script type="module" crossorigin src="./assets/index-BUeDmqav.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/dist-DyxZ6Xhc.js">
   <link rel="stylesheet" crossorigin href="./assets/index-C_V-rbCF.css">
 </head>
 <body>
