@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "npm run generate:og && astro dev",
-    "build": "npm run generate:go && npm run generate:og && astro build",
+    "build": "npm run test:backend && npm run generate:go && npm run generate:og && astro build",
     "preview": "astro preview",
     "generate:og": "node scripts/generate-og.mjs",
     "ipns:keygen": "node scripts/ipns.mjs keygen",
-    "generate:go": "node scripts/build-go-race.mjs"
+    "generate:go": "node scripts/build-go-race.mjs",
+    "test:backend": "cd experiments/go-backend-lab && go test -race ./..."
   },
   "dependencies": {
     "@astrojs/mdx": "^8.0.2",
