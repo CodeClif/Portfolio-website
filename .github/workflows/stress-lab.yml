@@ -1,0 +1,17 @@
+name: Stress Lab measurements
+on:
+  pull_request:
+    paths:
+      - 'experiments/stress-lab/**'
+      - '.github/workflows/stress-lab.yml'
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: go run experiments/stress-lab/main.go
