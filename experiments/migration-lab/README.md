@@ -1,0 +1,6 @@
+# Migration Lab — first slice
+
+A synthetic PHP order-quote endpoint ported to Go. Both implement the same JSON contract and integer-pesewa pricing rules (no floating-point money). Run `python3 verify.py` with PHP CLI, Python and Go 1.23+. The test compares HTTP status and JSON response against explicit fixtures for both actual servers. This is a first slice, not a complete application: no persistent orders, login, database, production cutover or performance claim. Stock values are synthetic and quotes do not reserve stock. Next steps: persistent CRUD, authentication and sessions, dual-run comparison and migration routing.
+
+## Hosted demo
+The browser calls two independent functions, /api/php-quote and /api/go-quote, using the Vercel adapters under deploy/. The PHP function uses the pinned community runtime vercel-php@0.8.0. Copy deploy/ contents to a deployment root and public/migration-lab/index.html to that root's public/index.html. Run python3 verify_hosted.py after deploying to check actual public responses. The migration control sends exactly ten sequential synthetic quote requests, with the slider allocating a whole number of requests to each implementation. It changes only this browser's batch; no global production routing, accounts, database or writes. Errors are reported rather than replaced with fixture data.

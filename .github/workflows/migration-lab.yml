@@ -1,0 +1,35 @@
+name: Migration Lab contract parity
+on:
+  pull_request:
+    paths:
+      - 'experiments/migration-lab/**'
+      - '.github/workflows/migration-lab.yml'
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: go version && php -v && python3 --version
+      - run: python3 experiments/migration-lab/verify.py
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 experiments/migration-lab/verify_hosted.py
+  stateful:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: php -r 'if (!extension_loaded("pdo_sqlite")) exit(1);' || (sudo apt-get update && sudo apt-get install -y php-sqlite3)
+      - run: CGO_ENABLED=1 python3 experiments/migration-lab/stateful/verify.py

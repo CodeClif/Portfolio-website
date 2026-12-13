@@ -1,0 +1,2 @@
+# Shared-state migration (local only)
+PHP PDO SQLite and Go database/sql use a disposable shared SQLite database. Tests provision random bearer sessions, store only SHA-256 token hashes, and exercise owner-scoped CRUD, expired sessions, cross-owner isolation, restart durability and rollback. This is session compatibility, not a login/account system. No public database, real customer records or hosted writes. Run `python3 verify.py` with PHP PDO SQLite, Go, CGO and GCC. Test harness downloads pinned SQLite driver. All data is removed after testing.
