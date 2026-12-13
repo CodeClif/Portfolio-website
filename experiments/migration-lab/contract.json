@@ -1,0 +1,161 @@
+[
+  {
+    "title": "Standard order",
+    "input": {
+      "sku": "notebook",
+      "quantity": 2,
+      "coupon": ""
+    },
+    "status": 200,
+    "expected": {
+      "sku": "notebook",
+      "quantity": 2,
+      "subtotal": 5000,
+      "discount": 0,
+      "total": 5000,
+      "currency": "GHS"
+    }
+  },
+  {
+    "title": "Apply discount",
+    "input": {
+      "sku": "bag",
+      "quantity": 1,
+      "coupon": "SAVE10"
+    },
+    "status": 200,
+    "expected": {
+      "sku": "bag",
+      "quantity": 1,
+      "subtotal": 8500,
+      "discount": 850,
+      "total": 7650,
+      "currency": "GHS"
+    }
+  },
+  {
+    "title": "Stock limit",
+    "input": {
+      "sku": "bag",
+      "quantity": 6,
+      "coupon": ""
+    },
+    "status": 409,
+    "expected": {
+      "error": "insufficient_stock"
+    }
+  },
+  {
+    "title": "Invalid quantity",
+    "input": {
+      "sku": "pen",
+      "quantity": 0,
+      "coupon": ""
+    },
+    "status": 422,
+    "expected": {
+      "error": "invalid_quantity"
+    }
+  },
+  {
+    "title": "Unknown product",
+    "input": {
+      "sku": "missing",
+      "quantity": 1,
+      "coupon": ""
+    },
+    "status": 404,
+    "expected": {
+      "error": "unknown_product"
+    }
+  },
+  {
+    "title": "Invalid coupon",
+    "input": {
+      "sku": "pen",
+      "quantity": 2,
+      "coupon": "FREE"
+    },
+    "status": 422,
+    "expected": {
+      "error": "invalid_coupon"
+    }
+  },
+  {
+    "title": "Wrong data type",
+    "input": {
+      "sku": "pen",
+      "quantity": "2",
+      "coupon": ""
+    },
+    "status": 400,
+    "expected": {
+      "error": "invalid_input"
+    }
+  },
+  {
+    "title": "Missing field",
+    "input": {
+      "sku": "pen",
+      "quantity": 2
+    },
+    "status": 400,
+    "expected": {
+      "error": "invalid_input"
+    }
+  },
+  {
+    "title": "Null quantity",
+    "input": {
+      "sku": "pen",
+      "quantity": null,
+      "coupon": ""
+    },
+    "status": 400,
+    "expected": {
+      "error": "invalid_input"
+    }
+  },
+  {
+    "title": "Unknown field",
+    "input": {
+      "sku": "pen",
+      "quantity": 2,
+      "coupon": "",
+      "extra": 1
+    },
+    "status": 400,
+    "expected": {
+      "error": "invalid_input"
+    }
+  },
+  {
+    "title": "Fractional quantity",
+    "input": {
+      "sku": "pen",
+      "quantity": 1.5,
+      "coupon": ""
+    },
+    "status": 400,
+    "expected": {
+      "error": "invalid_input"
+    }
+  },
+  {
+    "title": "Upper quantity boundary",
+    "input": {
+      "sku": "pen",
+      "quantity": 20,
+      "coupon": "SAVE10"
+    },
+    "status": 200,
+    "expected": {
+      "sku": "pen",
+      "quantity": 20,
+      "subtotal": 10000,
+      "discount": 1000,
+      "total": 9000,
+      "currency": "GHS"
+    }
+  }
+]
