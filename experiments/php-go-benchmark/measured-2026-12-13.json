@@ -1,0 +1,261 @@
+{
+  "environment": {
+    "go": "go version go1.23.2 linux/amd64",
+    "php": "PHP 8.4.24 (cli) (built: Jul 31 2026 05:11:11) (NTS)",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cpu_quota": "400000 100000",
+    "php_server": "PHP CLI development server; OPcache enabled for CLI; 1 or 4 workers",
+    "go_server": "net/http; GOMAXPROCS matches CPU affinity",
+    "transport": "HTTP loopback, new connection per request",
+    "client": "Python http.client; same host; shares CPU resources",
+    "warmup_per_server_per_config": 50
+  },
+  "expected": {
+    "count": 333,
+    "total": 167161
+  },
+  "requests_per_trial": 500,
+  "results": [
+    {
+      "language": "php",
+      "server_cpus": 1,
+      "concurrency": 1,
+      "trial": 1,
+      "requests_per_second": 390.5,
+      "p50_ms": 1.431,
+      "p95_ms": 6.799,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 1,
+      "concurrency": 1,
+      "trial": 2,
+      "requests_per_second": 312.3,
+      "p50_ms": 2.406,
+      "p95_ms": 8.205,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 1,
+      "concurrency": 1,
+      "trial": 3,
+      "requests_per_second": 336.4,
+      "p50_ms": 2.289,
+      "p95_ms": 7.648,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 1,
+      "concurrency": 1,
+      "trial": 1,
+      "requests_per_second": 952.6,
+      "p50_ms": 0.454,
+      "p95_ms": 3.28,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 1,
+      "concurrency": 1,
+      "trial": 2,
+      "requests_per_second": 398.8,
+      "p50_ms": 1.428,
+      "p95_ms": 5.905,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 1,
+      "concurrency": 1,
+      "trial": 3,
+      "requests_per_second": 573.6,
+      "p50_ms": 0.654,
+      "p95_ms": 5.684,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 1,
+      "concurrency": 8,
+      "trial": 1,
+      "requests_per_second": 657.2,
+      "p50_ms": 8.617,
+      "p95_ms": 32.093,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 1,
+      "concurrency": 8,
+      "trial": 2,
+      "requests_per_second": 651.6,
+      "p50_ms": 9.928,
+      "p95_ms": 29.979,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 1,
+      "concurrency": 8,
+      "trial": 3,
+      "requests_per_second": 781.7,
+      "p50_ms": 7.341,
+      "p95_ms": 26.513,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 1,
+      "concurrency": 8,
+      "trial": 1,
+      "requests_per_second": 524.6,
+      "p50_ms": 9.205,
+      "p95_ms": 41.767,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 1,
+      "concurrency": 8,
+      "trial": 2,
+      "requests_per_second": 553.7,
+      "p50_ms": 12.246,
+      "p95_ms": 31.428,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 1,
+      "concurrency": 8,
+      "trial": 3,
+      "requests_per_second": 858.3,
+      "p50_ms": 6.591,
+      "p95_ms": 23.142,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 4,
+      "concurrency": 1,
+      "trial": 1,
+      "requests_per_second": 899.8,
+      "p50_ms": 0.486,
+      "p95_ms": 4.368,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 4,
+      "concurrency": 1,
+      "trial": 2,
+      "requests_per_second": 701.7,
+      "p50_ms": 0.615,
+      "p95_ms": 4.938,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 4,
+      "concurrency": 1,
+      "trial": 3,
+      "requests_per_second": 358.7,
+      "p50_ms": 2.143,
+      "p95_ms": 6.936,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 4,
+      "concurrency": 1,
+      "trial": 1,
+      "requests_per_second": 563.5,
+      "p50_ms": 0.97,
+      "p95_ms": 5.69,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 4,
+      "concurrency": 1,
+      "trial": 2,
+      "requests_per_second": 573.8,
+      "p50_ms": 0.694,
+      "p95_ms": 6.001,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 4,
+      "concurrency": 1,
+      "trial": 3,
+      "requests_per_second": 356.8,
+      "p50_ms": 2.119,
+      "p95_ms": 7.016,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 4,
+      "concurrency": 8,
+      "trial": 1,
+      "requests_per_second": 562.6,
+      "p50_ms": 10.435,
+      "p95_ms": 37.558,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 4,
+      "concurrency": 8,
+      "trial": 2,
+      "requests_per_second": 1108,
+      "p50_ms": 3.457,
+      "p95_ms": 21.414,
+      "validated": 500
+    },
+    {
+      "language": "php",
+      "server_cpus": 4,
+      "concurrency": 8,
+      "trial": 3,
+      "requests_per_second": 1084.9,
+      "p50_ms": 3.692,
+      "p95_ms": 25.168,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 4,
+      "concurrency": 8,
+      "trial": 1,
+      "requests_per_second": 497.1,
+      "p50_ms": 13.008,
+      "p95_ms": 38.871,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 4,
+      "concurrency": 8,
+      "trial": 2,
+      "requests_per_second": 654.5,
+      "p50_ms": 8.597,
+      "p95_ms": 31.732,
+      "validated": 500
+    },
+    {
+      "language": "go",
+      "server_cpus": 4,
+      "concurrency": 8,
+      "trial": 3,
+      "requests_per_second": 711.8,
+      "p50_ms": 6.933,
+      "p95_ms": 30.745,
+      "validated": 500
+    }
+  ]
+}
