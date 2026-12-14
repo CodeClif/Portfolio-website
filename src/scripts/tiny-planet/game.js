@@ -2,7 +2,7 @@
 // Drag to steer. Buttons: Jump, Trick, Brake, Boost. Swipe up or down in the air to flip.
 // Land tricks cleanly to build your multiplier; land mid-trick and you bail.
 import * as THREE from 'three';
-import { buildPlanet, orient, HALF, PLANET } from './world.js';
+import { buildPlanet, orient, HALF, TUBE, PLANET } from './world.js';
 import { makeRider } from './models.js';
 import { loadTextures, wind } from './look.js';
 
@@ -32,7 +32,7 @@ export async function startTinyPlanet(root) {
   const canvas = $('tp-canvas');
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch {
-    $('tp-loading').textContent = 'This game needs WebGL, which this browser has turned off.';
+    $('tp-status').textContent = 'This game needs WebGL, which this browser has turned off.';
     return;
   }
   const low = navigator.connection?.saveData === true || (navigator.hardwareConcurrency || 8) <= 2;
@@ -46,7 +46,12 @@ export async function startTinyPlanet(root) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  const tex = await loadTextures(root.dataset.base, renderer);
+  const bar = $('tp-bar'), status = $('tp-status');
+  const progress = (k) => { bar.style.transform = `scaleX(${k.toFixed(3)})`; };
+  const tex = await loadTextures(root.dataset.base, renderer, (k) => progress(0.08 + k * 0.62));
+  status.textContent = 'Building the planet';
+  progress(0.74);
+  await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 40))); // let the loading screen paint first
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.2, 3000);
   const c = PLANET.colors;
@@ -130,6 +135,15 @@ export async function startTinyPlanet(root) {
   // ---------- the world and the rider ----------
   const world = buildPlanet(quality, tex);
   scene.add(world.group);
+  // big soft clouds all round, far away
+  const cloudMat = new THREE.SpriteMaterial({ map: tex.cloud, depthWrite: false, fog: false, transparent: true });
+  for (let i = 0; i < 34; i++) {
+    const sp = new THREE.Sprite(cloudMat);
+    sp.position.copy(new THREE.Vector3().randomDirection()).multiplyScalar(420 + Math.random() * 160);
+    const k = 130 + Math.random() * 140; sp.scale.set(k, k * 0.62, 1);
+    scene.add(sp);
+  }
+  progress(1);
   const gh = (s, x) => world.course.height(s, x);
   const gslope = (s, x) => world.course.slope(s, x);
   const L = world.L;
@@ -160,8 +174,10 @@ export async function startTinyPlanet(root) {
   }
 
   // ---------- riding ----------
+  const crashes = [];
   function crash(why = 'Bailed!') {
     if (rider.crashT > 0 || rider.inv > 0) return;
+    crashes.push([why, Math.round(rider.s % L)]);
     rider.crashT = 1.3; rider.v *= 0.3; rider.air = false; rider.y = gh(rider.s, rider.x); rider.vy = 0; rider.trick = null; rider.combo = [];
     streak = 1;
     world.track.point(rider.s, rider.x, rider.y + 0.3, v1); v2.copy(v1).normalize(); emit(v1, v2, 20, 3.5, 0.8);
@@ -222,10 +238,12 @@ export async function startTinyPlanet(root) {
     else if (!r.air) r.v += (target - r.v) * damp(r.v < target ? 0.8 : 1.4, dt);
     if (!r.air) r.v = Math.max(0, r.v - G * gslope(r.s, r.x) * 0.25 * dt);
     // steering
-    r.xT = clamp(r.xT, -W + 0.4, W - 0.4);
+    const tw = tubeWeight(r.s), lim = W - 0.4 + (TUBE * 1.35 - (W - 0.4)) * tw;
+    if (tw > 0 && !r.air) r.xT -= Math.sin(r.x / TUBE) * 5 * dt * tw; // the cave wall pulls you back down
+    r.xT = clamp(r.xT, -lim, lim);
     const before = r.x;
-    r.x += clamp((r.xT - r.x) * damp(r.air ? 6 : 12, dt), -7 * dt, 7 * dt);
-    r.x = clamp(r.x, -W + 0.4, W - 0.4);
+    r.x += clamp((r.xT - r.x) * damp(r.air ? 6 : 10, dt), -9 * dt, 9 * dt);
+    r.x = clamp(r.x, -lim, lim);
     r.vx = (r.x - before) / dt;
     if (!r.air) {
       const vyG = r.v * gslope(r.s, r.x);
@@ -255,7 +273,7 @@ export async function startTinyPlanet(root) {
   // testing only: ride the lines and throw tricks that fit
   function autopilot(r) {
     let want = 0;
-    for (const k of world.course.kickers) { const ds = sdist(k.s, r.s); if (ds > 0 && ds < 14) want = k.x; }
+    if (tubeWeight(r.s) > 0.5) want = Math.sin(time * 1.3) * TUBE * 1.1; // carve up the cave walls
     r.xT = want;
     if (!r.air) { for (const ft of world.course.features) if (ft.lip) { const ds = sdist(ft.lip, r.s); if (ds > 0 && ds < 0.4) r.jumpBuf = 0.1; } }
     else if (!r.trick && r.vy > 3 && r.airT < 0.1) {
@@ -263,6 +281,31 @@ export async function startTinyPlanet(root) {
       const fits = Object.keys(TRICKS).filter((id) => TRICKS[id].t < airTime * 0.85);
       if (fits.length) startTrick(fits[Math.floor(Math.random() * fits.length)]);
     }
+  }
+
+  // ---------- the cave is a round tube: sideways becomes up the wall ----------
+  function tubeWeight(s) {
+    const tn = world.tunnel, ds = sdist(s, tn.s0), len = tn.s1 - tn.s0;
+    if (ds < 0 || ds > len) return 0;
+    return smoothstep(0, 4, Math.min(ds, len - ds));
+  }
+  const _c = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), FF = { p: new THREE.Vector3(), n: new THREE.Vector3(), t: new THREE.Vector3(), b: new THREE.Vector3() };
+  // where the rider is (out) and which way is up for them (up); `back` shifts along the track
+  function riderPlace(r, out, up, back = 0) {
+    const s = r.s + back;
+    world.track.point(s, r.x, r.y + 0.05, out);
+    up.copy(out).normalize();
+    const tw = tubeWeight(s);
+    if (tw > 0) {
+      world.track.frame(s, FF);
+      const ph = r.x / TUBE;
+      world.track.point(s, 0, TUBE, _c);
+      _d.copy(FF.n).multiplyScalar(-Math.cos(ph)).addScaledVector(FF.b, Math.sin(ph)); // from the tube's middle to the wall
+      _p.copy(_c).addScaledVector(_d, TUBE - r.y - 0.05);
+      out.lerp(_p, tw);
+      up.lerp(_d.negate(), tw).normalize();
+    }
+    return out;
   }
 
   // ---------- drawing the rider ----------
@@ -276,13 +319,12 @@ export async function startTinyPlanet(root) {
   function pose(dt) {
     const r = rider, m = model;
     world.track.frame(r.s, F);
-    world.track.point(r.s, r.x, r.y + 0.05, v1);
-    v2.copy(v1).normalize();
+    riderPlace(r, v1, v2);
     fw.copy(F.t).addScaledVector(F.b, clamp(r.vx / Math.max(4, r.v), -0.5, 0.5));
-    const pitch = r.air ? clamp(Math.atan2(r.vy, Math.max(3, r.v)) * 0.8, -0.6, 0.6) : Math.atan(gslope(r.s, r.x));
+    const pitch = r.air ? clamp(Math.atan2(r.vy, Math.max(3, r.v)) * 0.8, -0.6, 0.6) : Math.atan(gslope(r.s));
     fw.addScaledVector(v2, Math.tan(pitch)).normalize();
     orientTilted(m.group, v1, v2, fw);
-    r.lean += (clamp(-r.vx * 0.07, -0.5, 0.5) - r.lean) * damp(10, dt);
+    r.lean += (clamp(-r.vx * 0.06, -0.55, 0.55) - r.lean) * damp(8, dt);
     m.lean.rotation.z = r.lean;
     if (r.crashT > 0) { r.tumble = Math.min(1, r.tumble + dt * 4); m.lean.rotation.z = 1.35 * r.tumble; }
     m.air.rotation.set(0, 0, 0); m.whip.rotation.y = 0; m.bars.rotation.y = 0; m.body.rotation.x = 0; m.body.position.y = 0.96;
@@ -310,34 +352,39 @@ export async function startTinyPlanet(root) {
     m.back.rotation.x = m.frontWheel.rotation.x = r.wheel;
     if (!r.air && r.crashT <= 0 && r.v > 6) {
       r.dustT -= dt;
-      if (r.dustT <= 0) { r.dustT = r.boosting ? 0.025 : 0.05; world.track.point(r.s - 0.6, r.x, r.y + 0.12, v1); v2.copy(v1).normalize(); emit(v1, v2, 1, 0.9, 0.5); }
+      if (r.dustT <= 0) { r.dustT = r.boosting ? 0.02 : 0.04; riderPlace(r, v1, v2, -1.2); emit(v1, v2, 1, 1.1, 0.75); }
     }
   }
 
-  // ---------- camera: far behind and above, so you see the little planet roll; close in the cave ----------
+  // ---------- camera: above and behind, the rider in the middle and the little planet rolling under them;
+  // down behind the bike in the cave ----------
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
+  const rp = new THREE.Vector3(), ru = new THREE.Vector3();
   let camInit = false, zoom = 0, closeUp = 0;
   function cameraFrame(dt) {
     const r = rider, R = world.R;
     world.track.frame(r.s, F);
     const tall = camera.aspect < 0.85;
-    zoom += (closeUp - zoom) * damp(2.5, dt);
+    zoom += (closeUp - zoom) * damp(2.2, dt);
     const k = smoothstep(0, 1, zoom);
-    // planet view: up and behind, looking at a point between the rider and the planet's middle
-    const D = R * (tall ? 3.3 : 2.45), a = 0.78;
-    const far = F.n.clone().multiplyScalar(Math.cos(a) * D).addScaledVector(F.t, -Math.sin(a) * D).addScaledVector(F.b, r.x * 0.05);
-    const farLook = F.n.clone().multiplyScalar(R * (tall ? 0.42 : 0.55)).addScaledVector(F.t, R * 0.1);
-    // close view (cave): just behind the bike
-    const p = world.track.point(r.s, r.x * 0.5, r.y, v1);
-    const near = p.clone().addScaledVector(F.t, -7.2).addScaledVector(F.n, 3.6);
-    const nearLook = world.track.point(r.s + 8, r.x * 0.6, r.y * 0.6 + 1.6, v2).clone();
-    const e = far.lerp(near, k), l = farLook.lerp(nearLook, k);
-    if (!camInit) { eye.copy(e); look.copy(l); camUp.copy(F.n); camInit = true; }
-    eye.lerp(e, damp(3.5, dt)); look.lerp(l, damp(4.5, dt)); camUp.lerp(F.n, damp(3, dt)).normalize();
+    riderPlace(r, rp, ru);
+    // planet view
+    const up = tall ? R * 1.12 : R * 0.85, back = tall ? R * 0.7 : R * 0.66, side = R * 0.18;
+    const far = rp.clone().addScaledVector(F.n, up).addScaledVector(F.t, -back).addScaledVector(F.b, side);
+    const farLook = rp.clone().addScaledVector(F.n, -1.5).addScaledVector(F.t, 2);
+    const farUp = F.n.clone().multiplyScalar(0.94).addScaledVector(F.b, 0.34).normalize(); // a slight tilt, like the reference
+    // close view: behind the bike, pulled toward the middle of the cave
+    world.track.point(r.s - 7, 0, TUBE * 0.9, _c);
+    const near = _c.clone().lerp(rp.clone().addScaledVector(F.t, -7).addScaledVector(ru, 3.2), 0.55);
+    const nearLook = rp.clone().addScaledVector(F.t, 4).addScaledVector(ru, 1.4);
+    const nearUp = F.n.clone().lerp(ru, 0.5).normalize();
+    const e = far.lerp(near, k), l = farLook.lerp(nearLook, k), u = farUp.lerp(nearUp, k).normalize();
+    if (!camInit) { eye.copy(e); look.copy(l); camUp.copy(u); camInit = true; }
+    eye.lerp(e, damp(3.2, dt)); look.lerp(l, damp(5, dt)); camUp.lerp(u, damp(3, dt)).normalize();
     camera.position.copy(eye);
     if (shake > 0) { camera.position.addScaledVector(v1.randomDirection(), shake * 0.2); shake = Math.max(0, shake - dt * 2.2); }
     camera.up.copy(camUp); camera.lookAt(look);
-    const fov = (tall ? 56 : 44) + (rider.boosting ? 3 : 0) + k * 12;
+    const fov = (tall ? 62 : 50) + (rider.boosting ? 3 : 0) + k * 6;
     camera.fov += (fov - camera.fov) * damp(4, dt); camera.updateProjectionMatrix();
   }
 
@@ -450,15 +497,15 @@ export async function startTinyPlanet(root) {
     cameraFrame(dt);
     world.track.frame(rider.s, F);
     skyU.uUp.value.copy(camUp); skyU.uFwd.value.copy(F.t);
-    const sd = skyU.uSunDir.value.copy(F.n).multiplyScalar(0.62).addScaledVector(F.t, 0.5).addScaledVector(F.b, 0.6).normalize();
+    const sd = skyU.uSunDir.value.copy(F.n).multiplyScalar(0.75).addScaledVector(F.t, -0.3).addScaledVector(F.b, 0.55).normalize(); // the sun is behind the camera, so what you see is lit
     const centre = F.n.clone().multiplyScalar(world.R * 0.6);
     sun.position.copy(centre).addScaledVector(sd, 90); sun.target.position.copy(centre);
-    hemi.intensity = 1.2 * (1 - dark * 0.82); sun.intensity = 2.7 * (1 - dark * 0.96);
+    hemi.intensity = 1.2 * (1 - dark * 0.9); sun.intensity = 2.7 * (1 - dark * 0.96);
     skyU.uDark.value = dark; points.material.uniforms.uLight.value = 1 - dark * 0.7;
-    lamp.intensity = dark * 220; glow.intensity = dark * 45;
-    world.track.point(rider.s + 2.5, rider.x, rider.y + 3.5, glow.position);
-    world.track.point(rider.s + 0.8, rider.x, rider.y + 2.6, lamp.position);
-    world.track.point(rider.s + 10, rider.x + rider.vx * 0.2, rider.y, lamp.target.position);
+    lamp.intensity = dark * 140; glow.intensity = dark * 6;
+    glow.position.copy(lamp.position).addScaledVector(F.t, 2);
+    riderPlace(rider, lamp.position, ru); lamp.position.addScaledVector(ru, 2.4);
+    world.track.frame(rider.s, F); lamp.target.position.copy(lamp.position).addScaledVector(F.t, 10).addScaledVector(ru, -2.6);
     scene.fog.near = 160 * (1 - dark * 0.92); scene.fog.far = 420 * (1 - dark * 0.88);
     sky.position.copy(camera.position);
     stepParticles(dt);
@@ -466,9 +513,11 @@ export async function startTinyPlanet(root) {
     if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hud.big.classList.remove('on'); }
     renderer.render(scene, camera);
   }
-  $('tp-loading').hidden = true;
+  const loader = $('tp-loading');
+  loader.classList.add('done');
+  setTimeout(() => { loader.hidden = true; }, 600);
   menu.hidden = false;
   requestAnimationFrame(frame);
 
-  root.__tp = { rider, world, camera, start, simulate: (sec) => { for (let i = 0; i < sec * 60; i++) { time += 1 / 60; world.update(time); simulate(1 / 60); } }, warp: (s) => { rider.s = s; camInit = false; const ds = sdist(s, world.tunnel.s0); zoom = smoothstep(-16, -4, ds) * (1 - smoothstep(world.tunnel.s1 - world.tunnel.s0 + 2, world.tunnel.s1 - world.tunnel.s0 + 10, ds)); dark = zoom > 0.9 && ds > 2 ? 1 : 0; }, tapJump, tapTrick, input };
+  root.__tp = { crashes, get score() { return score; }, rider, world, camera, start, simulate: (sec) => { for (let i = 0; i < sec * 60; i++) { time += 1 / 60; world.update(time); simulate(1 / 60); } }, warp: (s) => { rider.s = s; camInit = false; const ds = sdist(s, world.tunnel.s0); zoom = smoothstep(-16, -4, ds) * (1 - smoothstep(world.tunnel.s1 - world.tunnel.s0 + 2, world.tunnel.s1 - world.tunnel.s0 + 10, ds)); dark = zoom > 0.9 && ds > 2 ? 1 : 0; }, tapJump, tapTrick, input };
 }

@@ -1,19 +1,21 @@
 // Textures and materials: the dirt, grass, rock, bark and leaves that make the planets look real.
 import * as THREE from 'three';
 
-const FILES = ['dirt', 'dirt-n', 'grass', 'rock', 'rock-n', 'bark', 'leaves', 'tuft', 'cloud'];
+const FILES = ['clay', 'track', 'grass', 'rock', 'rock-n', 'bark', 'leaves', 'tuft', 'cloud'];
 
-export async function loadTextures(base, renderer) {
+export async function loadTextures(base, renderer, onProgress = () => {}) {
   const loader = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const out = {};
+  let count = 0;
+  const tick = () => onProgress(++count / FILES.length);
   await Promise.all(FILES.map((name) => new Promise((done) => {
     loader.load(`${base}tiny-planet/${name}.webp`, (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = name.endsWith('-n') ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       t.anisotropy = aniso;
-      out[name] = t; done();
-    }, undefined, () => { out[name] = new THREE.Texture(); done(); });
+      out[name] = t; tick(); done();
+    }, undefined, () => { out[name] = new THREE.Texture(); tick(); done(); });
   })));
   return out;
 }
@@ -32,27 +34,23 @@ const TRI_FRAG_HEAD = `varying vec3 vTriPos; varying vec3 vTriN;
   vec3 triW() { vec3 w = pow(abs(normalize(vTriN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
   vec4 tri(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.yz) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }`;
 
-export function groundMaterial(tex, colors, quality) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
-  const u = {
-    tGrass: { value: tex.grass }, tDirt: { value: tex.dirt }, tRock: { value: tex.rock },
-    uTint: { value: new THREE.Color(colors.grassTint) }, uSand: { value: new THREE.Color(colors.sand) }
-  };
+// The planet's skin: smooth red-brown clay, with grass where the trees grow.
+export function groundMaterial(tex, colors) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+  const u = { tGrass: { value: tex.grass }, tClay: { value: tex.clay }, uClay: { value: new THREE.Color(colors.clay) }, uGreen: { value: new THREE.Color(colors.green) }, uSand: { value: new THREE.Color(colors.sand) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${TRI_VERT_HEAD}\nattribute vec3 mixw; attribute float shade; varying vec3 vMix; varying float vShade;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${TRI_VERT}\nvMix = mixw; vShade = shade;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI_FRAG_HEAD}\nuniform sampler2D tGrass, tDirt, tRock; uniform vec3 uTint, uSand; varying vec3 vMix; varying float vShade;`)
+      .replace('#include <common>', `#include <common>\n${TRI_FRAG_HEAD}\nuniform sampler2D tGrass, tClay; uniform vec3 uClay, uGreen, uSand; varying vec3 vMix; varying float vShade;`)
       .replace('#include <map_fragment>', `
         vec3 w = triW();
-        vec3 p = vTriPos * 0.22;
-        vec3 c = tri(tGrass, p, w).rgb * uTint;
-        vec3 d = tri(tDirt, p * 0.8, w).rgb;
-        c = mix(c, d, vMix.x);
-        ${quality.low ? '' : 'c = mix(c, tri(tRock, p * 0.6, w).rgb, vMix.y);'}
-        c = mix(c, uSand * (0.85 + 0.3 * d.r), vMix.z);
+        float soft = tri(tClay, vTriPos * 0.05, w).r;
+        vec3 c = uClay * soft;
+        c = mix(c, tri(tGrass, vTriPos * 0.3, w).rgb * uGreen, vMix.y);
+        c = mix(c, uSand * soft, vMix.z);
         diffuseColor.rgb *= c * vShade;`);
   };
   return m;

@@ -546,6 +546,19 @@ export function plant(type, rand) {
       parts.push(g);
     }
     const fr = mergeGeometries(parts); parts.forEach((p) => p.dispose()); fr.computeVertexNormals(); leaves.push(fr);
+  } else if (type === 'fern') {
+    const parts = [];
+    const n = 9 + Math.floor(rand() * 5);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rand() * 0.4, Lf = 1.3 + rand() * 0.8;
+      const g = new THREE.PlaneGeometry(Lf * 0.6, Lf); g.translate(0, Lf / 2, 0);
+      const uv = g.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, 0.5 + uv.getX(j) * 0.5, uv.getY(j) * 0.5);
+      const p = g.attributes.position;
+      for (let j = 0; j < p.count; j++) { const t = p.getY(j) / Lf; p.setZ(j, -t * t * Lf * 0.5); }
+      g.rotateX(0.55 + rand() * 0.4); g.rotateY(a);
+      parts.push(g);
+    }
+    const fr = mergeGeometries(parts); parts.forEach((q) => q.dispose()); fr.computeVertexNormals(); leaves.push(fr);
   } else if (type === 'bush') {
     clump(leaves, V(0, 0.7, 0), 0.9, 8, 1.4, rand() < 0.5 ? 0 : 1, rand, 0.6);
   }
@@ -611,4 +624,26 @@ export function bird() {
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.2, -0.9, 0.25, -0.1, 0, 0, -0.2, 0, 0, 0.2, 0.9, 0.25, -0.1, 0, 0, -0.2], 3));
   g.computeVertexNormals();
   return g;
+}
+
+export function tent(color = '#4f7a3a') {
+  const k = new Kit();
+  const g = new THREE.CylinderGeometry(1.1, 1.1, 2.6, 3, 1); g.rotateZ(Math.PI / 2); g.rotateX(Math.PI / 6);
+  k.add(g, color, { y: 0.55 });
+  k.add(box(0.05, 0.9, 0.05), '#5a4a3a', { x: 1.3, y: 0.45 }).add(box(0.05, 0.9, 0.05), '#5a4a3a', { x: -1.3, y: 0.45 });
+  return k.build();
+}
+export function crate(s = 0.8) {
+  const k = new Kit();
+  k.add(box(s, s, s), '#9a7448', { y: s / 2 });
+  for (const y of [0.08, s - 0.08]) k.add(box(s + 0.02, 0.1, s + 0.02), '#7a5634', { y });
+  k.add(box(s * 1.38, 0.08, 0.1), '#7a5634', { y: s / 2, z: s / 2 + 0.01, rz: 0.78 });
+  return k.build();
+}
+export function fence(len) { // posts and two rails along +x, starting at x = 0
+  const k = new Kit();
+  const n = Math.max(2, Math.round(len / 1.6));
+  for (let i = 0; i <= n; i++) k.add(box(0.12, 1.1, 0.12), '#7a5a3a', { x: (i / n) * len, y: 0.55 });
+  for (const y of [0.45, 0.9]) k.add(box(len, 0.08, 0.06), '#8a6a44', { x: len / 2, y });
+  return k.build();
 }

@@ -6,7 +6,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   <div class="tp" id="tp" data-base={base}>
     <canvas id="tp-canvas" aria-label="Tiny Planet. Drag to steer. Jump, Trick, Brake and Boost buttons at the bottom. Swipe up or down in the air to flip."></canvas>
     <a class="tp-back" href={base} aria-label="Back to Clif Code">←</a>
-    <p class="tp-loading" id="tp-loading">Loading…</p>
+    <div class="tp-loading" id="tp-loading" aria-live="polite">
+      <div class="tp-orb" aria-hidden="true"><span class="tp-band"></span><span class="tp-dot"></span></div>
+      <p class="tp-name">Tiny Planet</p>
+      <div class="tp-track"><i id="tp-bar"></i></div>
+      <p class="tp-status" id="tp-status">Loading</p>
+    </div>
 
     <div class="tp-hud" id="tp-hud" hidden>
       <p class="tp-score"><span id="tp-score">0</span><b id="tp-mult"></b></p>
@@ -45,7 +50,17 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   .tp [hidden] { display: none !important; }
   .tp button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; color: inherit; background: none; padding: 0; }
   .tp-back { position: absolute; left: 14px; top: max(12px, env(safe-area-inset-top)); width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgba(20, 22, 28, .32); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; text-decoration: none; font-size: 1.1rem; z-index: 2; }
-  .tp-loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-weight: 600; color: #3a4a52; }
+  .tp-loading { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(120% 80% at 50% 0%, #4f8fd8 0%, #9cc4ea 55%, #d7e7f4 100%); transition: opacity .55s ease; }
+  .tp-loading.done { opacity: 0; pointer-events: none; }
+  .tp-orb { position: relative; width: 132px; height: 132px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 34% 30%, #d58a5a 0%, #a95a33 45%, #5e2e18 100%); box-shadow: 0 24px 50px rgba(40, 60, 90, .35), inset -14px -18px 30px rgba(0,0,0,.25); }
+  .tp-band { position: absolute; left: -40%; top: 36%; width: 180%; height: 28%; background: linear-gradient(90deg, rgba(232,170,120,.0), rgba(232,170,120,.75) 30%, rgba(232,170,120,.75) 70%, rgba(232,170,120,0)); transform: rotate(-18deg); animation: tp-roll 2.4s linear infinite; }
+  .tp-dot { position: absolute; left: 50%; top: 6px; width: 10px; height: 14px; margin-left: -5px; border-radius: 4px 4px 2px 2px; background: #c8302a; box-shadow: 0 -5px 0 -1px #f2f2ee; animation: tp-bob .5s ease-in-out infinite alternate; }
+  @keyframes tp-roll { from { transform: translateX(-30%) rotate(-18deg); } to { transform: translateX(30%) rotate(-18deg); } }
+  @keyframes tp-bob { to { transform: translateY(-3px); } }
+  .tp-name { margin: 6px 0 0; font-size: 1.6rem; font-weight: 900; letter-spacing: -.02em; color: #fff; text-shadow: 0 2px 14px rgba(20, 50, 90, .35); }
+  .tp-track { width: 160px; height: 4px; border-radius: 99px; background: rgba(255,255,255,.35); overflow: hidden; }
+  .tp-track i { display: block; height: 100%; background: #fff; border-radius: 99px; transform: scaleX(.04); transform-origin: left; transition: transform .35s ease; }
+  .tp-status { margin: 0; font-size: .78rem; font-weight: 650; color: rgba(255,255,255,.9); letter-spacing: .02em; }
 
   .tp-hud { position: absolute; left: 0; right: 0; top: max(14px, env(safe-area-inset-top)); text-align: center; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.4); }
   .tp-score { margin: 0; font-size: 1.5rem; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }

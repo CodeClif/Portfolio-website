@@ -180,3 +180,22 @@ shade = 0.78 + 0.22 * (1 - yy) ** 0.7
 rgb = np.dstack([shade * 255, shade * 253, shade * 250 + 2])
 Image.fromarray(np.dstack([rgb, alpha * 255]).clip(0, 255).astype(np.uint8)).save(OUT + 'cloud.webp', 'WEBP', quality=80, method=6)
 print('ok')
+
+# ---- clay: soft, smooth variation for the planet and the track (the reference looks like a clay render) ----
+S = 512
+soft = fbm(S, 3, 6) * 0.7 + fbm(S, 12, 4) * 0.3
+g = 0.82 + soft * 0.22
+save(np.dstack([g * 255] * 3), 'clay.webp', 88)
+# the track: smooth tan dirt with faint tyre lines running along it (v runs along the track)
+S = 512
+t = fbm(S, 4, 6) * 0.6 + fbm(S, 16, 4) * 0.4
+col = ramp(t, [(0, hexc('#b8703f')), (0.5, hexc('#c98351')), (1, hexc('#d8986a'))])
+xx = np.arange(S)[None, :] / S
+lines = np.zeros((S, S))
+for c0 in (0.32, 0.38, 0.62, 0.69):
+    wob = (vnoise(S, 6)[:, :1] - 0.5) * 0.02
+    lines = np.maximum(lines, np.exp(-((xx - c0 - wob) / 0.008) ** 2) * 0.55)
+col *= (1 - lines[..., None] * 0.18)
+col *= (0.95 + rng.random((S, S))[..., None] * 0.06)
+save(col, 'track.webp', 86)
+print('clay ok')
