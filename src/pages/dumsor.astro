@@ -3,7 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 const base = import.meta.env.BASE_URL;
 ---
-<BaseLayout title="Dumsor, 19:14" description="Scroll through a painted Accra on the evening the lights go off." immersive={true}>
+<BaseLayout title="Dumsor, 19:14" description="Scroll through a painted Accra on the evening the lights go off." immersive={true} socialImage={`${base.replace(/\/?$/, '/')}og/game-dumsor.png`}>
   <canvas id="city" aria-hidden="true"></canvas>
   <a class="home" href={base}>← Clif Code</a>
   <p class="line" id="line" aria-live="polite"></p>
