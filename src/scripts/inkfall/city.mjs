@@ -75,55 +75,88 @@ const side=(x,y,z,q)=>(q===1?[iso(x+1,y,z),iso(x+1,y+1,z)]:[iso(x,y+1,z),iso(x+1
 function building(c,light){
   const {x,y,building}=c,d=building*.54;
   const [px,py]=iso(x,y,c.hill);
-  const hill=0,ax=.12,ay=.12,w=.71,z=d;
+  const hill=0,ax=.055,ay=.055,w=.88;
+  const market=x===7&&y===8,court=x===8&&y===8;
+  const kind=market?1:court?2:Math.floor(hash(y+1,x)*4);
+  const z=d*(kind===0?.89:kind===1?1.1:kind===2?1.23:1.46);
   const [a,b,f,e]=top(ax,ay,z,w);
   const [,b0,f0,e0]=top(ax,ay,hill,w);
-  const kind=Math.floor(hash(y+1,x)*4);
-  const brick=light>.56?'#d47850':'#915041';
-  const dark=light>.40?'#a04939':'#582d32';
-  const ac=light>.55?'#f18a5e':'#bb513e';
-  let out=poly([b,f,f0,b0],brick,faint)+poly([e,f,f0,e0],dark,faint);
-  const at=(face,u,v)=>face===0?iso(ax+u,ay+w,v):iso(ax+w,ay+u,v);
+  const colors=[
+    ['#f1cf98','#a88b69','#c52628'],
+    ['#c52628','#812626','#faaf3b'],
+    ['#4b895b','#246644','#7aa267'],
+    ['#faaf3b','#a0733f','#f5ce86'],
+  ][kind];
+  const [brick,dark,ac]=colors, trim='#f7d8a2';
+  const clip=(face,u,v)=>face===0?iso(ax+u,ay+w+.008,v):iso(ax+w+.008,ay+u,v);
+  let out=poly(top(-.006,-.01,.012,1.0),'#a99a73',faint)
+    +poly([b,f,f0,b0],brick,faint)+poly([e,f,f0,e0],dark,faint);
+  if(light<.38)out+=poly([b,f,f0,b0],'#192d24','opacity=".19"')+poly([e,f,f0,e0],'#122721','opacity=".18"');
+  const at=clip;
   const quad=(face,u,v,ww,hh)=>[at(face,u,v+hh),at(face,u+ww,v+hh),at(face,u+ww,v),at(face,u,v)];
-  let warm='',dim='',frame='';
+  let warm='',dim='',frame='',cornice='';
   const seg=(a,b)=>`M${a.map(n).join(' ')}L${b.map(n).join(' ')}`;
   const shape=vs=>`M${vs.map(p=>p.map(n).join(' ')).join('L')}Z`;
+  const pitch=z/building;
   for(let floor=0;floor<building;floor++){
     for(let face=0;face<2;face++){
-      for(let j=0;j<2;j++){
-        const u=.12+j*.29,h=hill+.16+floor*.54, ww=kind===1?.15:.12;
-        const glow=light+(hash(x+floor,y+j)-.5)*.32>.48;
-        const aperture=shape(quad(face,u,h,ww,.21));
+      const band=floor*pitch;
+      if(floor)cornice+=seg(at(face,0,band),at(face,w,band));
+      const columns=kind===2?2:3, gap=kind===2?.35:.255;
+      for(let j=0;j<columns;j++){
+        const u=.12+j*gap,h=band+pitch*.23,ww=kind===2?.23:kind===3?.15:.13,hh=pitch*.47;
+        const glow=light+(hash(x+floor,y+j)-.5)*.35>.52;
+        const aperture=shape(quad(face,u,h,ww,hh));
         if(glow)warm+=aperture;else dim+=aperture;
-        frame+=seg(at(face,u-.025,h-.025),at(face,u+ww+.025,h-.025));
+        frame+=seg(at(face,u-.022,h-.028),at(face,u+ww+.022,h-.028));
+        if(kind===2||kind===3)frame+=seg(at(face,u+ww*.53,h),at(face,u+ww*.53,h+hh));
       }
     }
   }
-  out+=`<path d="${dim}" fill="#36252a"/><path d="${warm}" fill="${light>.64?'#ffcb70':'#faaf3b'}"/><path d="${frame}" fill="none" stroke="#e5b685" stroke-width=".8" opacity=".8"/>`;
+  out+=`<path d="${dim}" fill="#174539" stroke="#1b342e" stroke-width="1.5"/><path d="${warm}" fill="${light>.64?'#ffe0a3':'#faaf3b'}" stroke="#603b2e" stroke-width="1"/><path d="${frame}" fill="none" stroke="${trim}" stroke-width="1.05" opacity=".85"/><path d="${cornice}" fill="none" stroke="${trim}" stroke-width="1.8" opacity=".91"/>`;
+  out+=poly(quad(1,.58,0,.17,Math.min(.33,pitch*.67)),'#19352a',faint);
   if(kind===1){
-    const awning=hill+.44;
-    out+=poly([iso(ax+.03,ay+w,awning+.07),iso(ax+.68,ay+w,awning+.07),iso(ax+.68,ay+w+.14,awning-.02),iso(ax+.03,ay+w+.14,awning-.02)],'#e2a754',faint);
+    const awning=Math.min(z*.80,.54);
+    const awn=(u,v)=>[iso(ax+u,ay+w,awning+.08),iso(ax+v,ay+w,awning+.08),iso(ax+v,ay+w+.16,awning-.08),iso(ax+u,ay+w+.16,awning-.08)];
+    out+=poly(awn(.025,.855),'#faaf3b',faint);
+    for(const [u,v] of [[.15,.23],[.38,.46],[.62,.70]])out+=poly(awn(u,v),'#f9dfa7');
+    out+=poly(quad(0,.105,0,.68,awning-.12),'#214a39',faint);
+    out+=poly(quad(0,.18,.04,.24,awning-.23),'#d08340')+poly(quad(0,.46,.04,.20,awning-.23),'#9a6e36');
+    if(market){
+      out+=poly(quad(0,.10,awning+.1,.69,.16),'#6b2a2b',faint);
+      for(const i of [.19,.29,.39,.49,.59,.69])out+=line(at(0,i,awning+.15),at(0,i+.027,awning+.15),'#fae0a5','stroke-width="1.75" stroke-linecap="round"');
+    }
   }else if(kind===3&&building>1){
-    const h=hill+.63,p=ay+w+.10;
-    out+=poly([iso(ax+.12,ay+w,h),iso(ax+.58,ay+w,h),iso(ax+.58,p,h),iso(ax+.12,p,h)],'#dc9a72',faint);
-    out+=line(iso(ax+.12,p,h+.16),iso(ax+.58,p,h+.16),'#f4c796','stroke-width="1.5"');
+    const h=pitch+.03,p=ay+w+.13;
+    out+=poly([iso(ax+.08,ay+w,h),iso(ax+.70,ay+w,h),iso(ax+.70,p,h),iso(ax+.08,p,h)],trim,faint);
+    out+=line(iso(ax+.08,p,h+.19),iso(ax+.70,p,h+.19),'#f4c796','stroke-width="1.65"');
+    for(const u of [.1,.31,.52,.69])out+=line(iso(ax+u,p,h),iso(ax+u,p,h+.18),'#503729','stroke-width="1.2"');
   }
   if(kind===0||kind===3){
-    const rise=kind===0?.25:.17;
+    const rise=kind===0?.39:.33;
     const l=iso(ax+(kind===3?.14:0),ay+w*.5,z+rise);
     const r=iso(ax+w-(kind===3?.14:0),ay+w*.5,z+rise);
-    out+=poly([a,b,r,l],ac,faint)+poly([e,l,r,f],kind===0?'#c52628':'#ae4336',faint);
+    out+=poly([a,b,r,l],ac,faint)+poly([e,l,r,f],kind===0?'#a5322c':'#aa753c',faint);
     out+=poly([b,r,f],'#862e2b',faint)+line(l,r,'#ffc086','stroke-width="1.05" opacity=".8"');
   }else{
-    out+=poly([a,b,f,e],kind===1?'#c94634':'#bf382f',faint);
-    out+=line(e,f,'#e9ae77','stroke-width="1.35"')+line(b,f,'#f5c193','stroke-width="1.1"');
-    if(building>=2){
-      const cap=top(ax+.18,ay+.19,z+.11,.32);
-      const [,v0,t0,u0]=top(ax+.18,ay+.19,z,.32);
-      out+=poly([cap[1],cap[2],t0,v0],'#8e342e')+poly([cap[3],cap[2],t0,u0],'#6a2e2c')+poly(cap,'#e0a05e',faint);
+    const edge=top(ax-.023,ay-.023,z+.03,w+.046);
+    out+=poly(edge,trim,faint)+poly(top(ax+.037,ay+.037,z+.045,w-.074),kind===1?'#932b29':'#276848',faint);
+    if(kind===2){
+      const deck=top(ax+.095,ay+.12,z+.061,.65);
+      out+=poly(deck,'#8db076',faint);
+      out+=poly(top(ax+.17,ay+.19,z+.073,.27),'#246644',faint);
+      out+=poly(top(ax+.50,ay+.48,z+.074,.19),court?'#faaf3b':'#b5a470',faint);
+      for(const [u,v] of [[.15,.18],[.26,.32],[.65,.22],[.68,.62]]){
+        const [cx,cy]=iso(ax+u,ay+v,z+.09);
+        out+=`<circle cx="${n(cx)}" cy="${n(cy-2)}" r="2.6" fill="#174a37" stroke="#b2c389" stroke-width=".6"/>`;
+      }
+    }else if(building>=2){
+      const cap=top(ax+.23,ay+.23,z+.15,.35);
+      const [,v0,t0,u0]=top(ax+.23,ay+.23,z+.04,.35);
+      out+=poly([cap[1],cap[2],t0,v0],'#a0523e')+poly([cap[3],cap[2],t0,u0],'#6a2e2c')+poly(cap,'#e0a05e',faint);
     }
   }
-  return `<g data-roof-style="${['gable','shop','terrace','hip'][kind]}" transform="translate(${n(px-380)} ${n(py-172)})">${out}</g>`;
+  return `<g ${market?'data-market-hall=""':court?'data-roof-courtyard=""':''} data-roof-style="${['gable','shop','terrace','hip'][kind]}" transform="translate(${n(px-380)} ${n(py-172)})">${out}</g>`;
 }
 function tree(c,index,light){
   const packed=c.building>0;
@@ -182,13 +215,19 @@ export function renderIsland(world,cursor=null, lastMark=null){
       }
     }
     const t=top(x,y,hill);
-    const fill=c.path?'#d48c4b':hash(x+5,y)>.56?'#687b50':hash(x,y+4)>.48?'#5b724b':'#406b4d';
+    const fill=c.path?'#bda27a':hash(x+5,y)>.56?'#61794e':hash(x,y+4)>.48?'#58734d':'#51704b';
     shapes+=poly(t,fill,faint);
     if(light>.45)shapes+=poly(t,'#faaf3b',`opacity="${n(light*.26)}" pointer-events="none"`);
     if(c.path){
       const eastWest=y===6||y===3&&x>2&&x<8;
-      const [ax,ay,bx,by]=eastWest?[.08,.32,.91,.32]:[.32,.08,.32,.91];
-      shapes+=line(iso(x+ax,y+ay,hill+.009),iso(x+bx,y+by,hill+.009),'#f9ce89','stroke-width="1.5" stroke-dasharray="4 3" opacity=".76"');
+      const ew=[[0,.27],[1,.27],[1,.74],[0,.74]],ns=[[.27,0],[.74,0],[.74,1],[.27,1]];
+      const road=pair=>poly(pair.map(([u,v])=>iso(x+u,y+v,hill+.02)),'#3d5145');
+      shapes+=road(eastWest?ew:ns);
+      if(x===6&&eastWest)shapes+=road(ns);
+      else{
+        const [ax,ay,bx,by]=eastWest?[.13,.5,.87,.5]:[.5,.13,.5,.87];
+        shapes+=line(iso(x+ax,y+ay,hill+.024),iso(x+bx,y+by,hill+.024),'#fae0a5','stroke-width="1.5" stroke-dasharray="4 3" opacity=".78"');
+      }
       // Stair nosings on one-storey drops make the terraces feel connected.
       const drop=eastWest?xDown:yDown;
       if(hill-drop===1&&drop>0){
