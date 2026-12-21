@@ -3,6 +3,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { renderGameCards } from './render-game-cards.mjs';
 import { renderPoster } from '../src/scripts/colour-press/poster.mjs';
+import { renderIsland, createWorld } from '../src/scripts/inkfall/city.mjs';
 
 const root = process.cwd();
 const postsDir = path.join(root, 'src/pages/posts');
@@ -167,4 +168,12 @@ const pressCard = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="12
 </svg>`);
 await sharp(pressCard).composite([{input:pressArt, left:690, top:20}])
   .png({palette:true,quality:91,compressionLevel:9}).toFile(path.join(outputDir,'colour-press.png'));
+const inkArt = await sharp(Buffer.from(renderIsland(createWorld()))).resize(735,630,{fit:'fill'}).png().toBuffer();
+const inkCard = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
+<rect width="1200" height="630" fill="#14231e"/><path d="M54 108h86" stroke="#faaf3b" stroke-width="3"/>
+<g fill="#f6e2b6" font-family="Arial,sans-serif" font-weight="700">
+<text x="54" y="159" font-size="18" letter-spacing="3">CLIF CODE / 08</text>
+<text x="48" y="335" font-size="104" letter-spacing="-6">Inkfall.</text>
+<text x="54" y="425" font-size="24">A city in three inks</text></g></svg>`);
+await sharp(inkCard).composite([{input:inkArt,left:465,top:0}]).png({palette:true,quality:90,compressionLevel:9}).toFile(path.join(outputDir,'inkfall.png'));
 console.log('Generated post, site and game previews in public/og');

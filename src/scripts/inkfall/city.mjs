@@ -1,0 +1,145 @@
+export const PALETTE = { raise:'#c52628', sun:'#faaf3b', grow:'#246644' };
+export const SIZE=12;
+export const VIEW={width:760,height:650};
+const hash=(x,y)=> ((x*1717+y*5923+x*y*431+37)%101)/101;
+const key=(x,y)=>y*SIZE+x;
+const C={earth:'#64513c',land:'#4f7650',grass:'#246644',sand:'#e0ab60',brick:'#c52628',bright:'#faaf3b',dark:'#571f24',paper:'#f7dfa7',ink:'#10201c'};
+const active=(x,y)=>x>=0&&y>=0&&x<SIZE&&y<SIZE&&(((x-5.6)/6.15)**2+((y-5.5)/5.35)**2)<1.03;
+
+export function createWorld(){
+  const cells=[];
+  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+    const valid=active(x,y);
+    const hill=valid?Math.max(1,Math.round(1.25+5.2*Math.exp(-((x-4.1)**2/16+(y-3.1)**2/12))+
+      1.65*Math.exp(-((x-7.9)**2/7+(y-7.9)**2/8))+hash(x,y)*.65)):0;
+    const path=valid&&(x===6||y===6||y===3&&x>2&&x<8||x===4&&y>=4&&y<=6);
+    const built=valid&&!path&&((hill>=3&&hash(x,y)>.34)||(hill===2&&hash(x,y)>.73));
+    const trees=valid&&!path&&!built&&hash(x+4,y+2)>.57;
+    cells.push({x,y,hill,path,building:built?(hash(y,x)>.7?2:1):0,grove:trees?1+(hash(x+3,y+3)>.7?1:0):0});
+  }
+  return {cells,sun:{x:8,y:3}};
+}
+
+export function editWorld(world,mode,x,y){
+  if(!Number.isInteger(x)||!Number.isInteger(y)||!active(x,y))return world;
+  if(mode==='sun'){
+    return x===world.sun.x&&y===world.sun.y ? world : {...world,sun:{x,y}};
+  }
+  const old=world.cells[key(x,y)];
+  let cell;
+  if(mode==='raise')cell={...old,building:(old.building+1)%4};
+  if(mode==='grow')cell={...old,grove:(old.grove+1)%4};
+  if(!cell)return world;
+  const cells=world.cells.slice();cells[key(x,y)]=cell;
+  return {...world,cells};
+}
+export function moveCursor(cursor,dx,dy){
+  for(let k=1;k<SIZE;k++){const x=cursor.x+dx*k,y=cursor.y+dy*k;if(active(x,y))return {x,y};}
+  return cursor;
+}
+function iso(x,y,z){
+  return [380+(x-y)*31,172+(x+y)*15.5-z*24];
+}
+const n=v=>Math.round(v*10)/10;
+const points=vs=>vs.map(p=>p.map(n).join(',')).join(' ');
+const poly=(vs,fill,other='')=>`<polygon points="${points(vs)}" fill="${fill}" ${other}/>`;
+const line=(a,b,color,extra='')=>`<path d="M${a.map(n).join(' ')}L${b.map(n).join(' ')}" stroke="${color}" fill="none" ${extra}/>`;
+const top=(x,y,z,w=1)=>[iso(x,y,z),iso(x+w,y,z),iso(x+w,y+w,z),iso(x,y+w,z)];
+const faint='stroke="#14261e" stroke-opacity=".45" stroke-width="1.1" stroke-linejoin="round"';
+const sort=(a,b)=>(a.x+a.y)-(b.x+b.y)||a.y-b.y;
+const side=(x,y,z,q)=>(q===1?[iso(x+1,y,z),iso(x+1,y+1,z)]:[iso(x,y+1,z),iso(x+1,y+1,z)]);
+
+function building(c,light){
+  const {x,y,hill,building}=c,d=building*.53;
+  const ax=x+.13,ay=y+.12,w=.70,z=hill+d;
+  const [a,b,f,e]=top(ax,ay,z,w);
+  const [,b0,f0,e0]=top(ax,ay,hill,w);
+  const roofFill=hash(y+1,x)>.58?'#e44433':'#c52628';
+  let out=poly([b,f,f0,b0],light>.56?'#d46844':'#9a4336',faint)+poly([e,f,f0,e0],light>.31?'#802e2c':'#552730',faint)+poly([a,b,f,e],roofFill,faint);
+  if(building===3){
+    const [r1,r2,r3,r4]=top(ax+.15,ay+.13,z+.13,.38);
+    const [s1,s2,s3,s4]=top(ax+.15,ay+.13,z,.38);
+    out+=poly([r2,r3,s3,s2],'#b33927')+poly([r4,r3,s3,s4],'#782827')+poly([r1,r2,r3,r4],'#f2b661',faint);
+  }
+  for(let floor=0;floor<building;floor++){
+    for(let j=0;j<2;j++){
+      const u=.12+j*.27,low=hill+.13+floor*.53,high=low+.21;
+      const glow=light+(hash(x+floor,y+j)-.5)*.29>.48;
+      out+=poly([iso(ax+u,ay+w+.006,high),iso(ax+u+.12,ay+w+.006,high),iso(ax+u+.12,ay+w+.006,low),iso(ax+u,ay+w+.006,low)],glow?'#faaf3b':'#291d24');
+      out+=poly([iso(ax+w+.006,ay+u,high),iso(ax+w+.006,ay+u+.12,high),iso(ax+w+.006,ay+u+.12,low),iso(ax+w+.006,ay+u,low)],glow?'#f9d184':'#46222b');
+    }
+  }
+  return out+line(a,b,'#ffb177','stroke-opacity=".62"');
+}
+function tree(c,index,light){
+  const packed=c.building>0;
+  const [x,y]=iso(c.x+(packed?.48:.27)+index*.19,c.y+.48+(index%2)*.16,c.hill+c.building*.53);
+  const h=packed?21:26+hash(c.x+index,c.y)*16;
+  return `<path d="M${n(x)} ${n(y)}v${-n(h*.75)}" stroke="#4d3326" stroke-width="3"/>
+  <path d="M${n(x-11)} ${n(y-h*.4)}q-9 -15 6 ${-n(h*.46)}q4 -12 11 -2q14 13 8 ${n(h*.48)}q-9 11 -25 3Z" fill="${light>.47?'#246644':'#194739'}" stroke="#132c23" stroke-width="1.2"/>
+  <path d="M${n(x-6)} ${n(y-h*.47)}q-3 -17 8 ${-n(h*.37)}" stroke="#b8bd6a" stroke-opacity=".54" stroke-width="1.4" fill="none"/>`;
+}
+
+export function renderIsland(world,cursor=null){
+  const step=(world.sun.x-world.sun.y)/11;
+  const sunX=380+step*245,sunY=73+((world.sun.x+world.sun.y)%9)*4;
+  const tint=(world.sun.x+world.sun.y)%3===0?'#e9ac66':'#faaf3b';
+  const header=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 650" width="760" height="650" role="img" aria-labelledby="inkfall-svg-title">
+  <title id="inkfall-svg-title">A terraced hillside city above emerald water</title>
+  <defs>
+    <linearGradient id="if-sky" x2="0" y2="1"><stop stop-color="#16211f"/><stop offset=".54" stop-color="#4e4231"/><stop offset="1" stop-color="#b58148"/></linearGradient>
+    <linearGradient id="if-water" x2="0" y2="1"><stop stop-color="#1b4537"/><stop offset="1" stop-color="#102520"/></linearGradient>
+    <radialGradient id="if-halo" gradientUnits="userSpaceOnUse" cx="${n(sunX)}" cy="${n(sunY)}" r="245"><stop stop-color="#faaf3b" stop-opacity=".23"/><stop offset="1" stop-color="#faaf3b" stop-opacity="0"/></radialGradient>
+    <pattern id="if-dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".85" fill="#f9dfae" opacity=".18"/></pattern>
+    <pattern id="if-paper" width="13" height="13" patternUnits="userSpaceOnUse"><path d="M2 3h1m8 4h1m-3 5h1m-6-3h1" stroke="#d4d095" opacity=".24"/></pattern>
+  </defs>
+  <path d="M0 0h760v650H0z" fill="url(#if-sky)"/>
+  <path d="M0 0h760v440H0z" fill="url(#if-halo)"/>
+  <circle cx="${n(sunX)}" cy="${n(sunY)}" r="38" fill="${tint}"/>
+  <circle cx="${n(sunX)}" cy="${n(sunY)}" r="39" fill="url(#if-dots)"/>
+  <circle cx="${n(sunX)}" cy="${n(sunY)}" r="49" stroke="#ffdc9a" stroke-opacity=".42" stroke-dasharray="2 5" fill="none"/>
+  <path fill="#765848" d="M0 188 119 116l58 41 72 32 49-25 102 54 90-68 51-31 112 53 55-16 52 38v156H0z"/>
+  <path d="M0 209 112 138l126 79 58-35 97 40m12 4 126-93 104 49" stroke="#e9b989" opacity=".29" stroke-width="1.2" fill="none"/>
+  <path fill="#3c4e3d" d="M0 253 79 198l50 17 52-17 105 64 72-3 88-41 94 19 76-61 65 24 79-6v156H0z"/>
+  <path d="M0 300h760v350H0z" fill="url(#if-water)"/>
+  <path d="M0 317h760m-760 49h760m-760 64h760m-760 81h760m-760 98h760" stroke="#a2b393" stroke-opacity=".12" fill="none"/>
+  <path d="M-20 394q201-60 407 2t400-23M-20 459q201-60 407 2t400-23m-795 97q170-63 358-16t418-51M-26 605q176-50 349-11t444-64" stroke="#a8b89a" stroke-opacity=".2" fill="none"/>
+  <path d="M0 305h760v345H0z" fill="url(#if-paper)" opacity=".43"/>
+  <ellipse cx="381" cy="421" rx="300" ry="111" fill="#101f19" opacity=".6"/>
+  <ellipse cx="381" cy="429" rx="314" ry="116" fill="none" stroke="#afbd94" stroke-opacity=".24"/>
+  <ellipse cx="381" cy="433" rx="323" ry="122" fill="none" stroke="#afbd94" stroke-opacity=".16"/>
+  `;
+  let shapes='';
+  for(const c of world.cells.filter(c=>c.hill).sort(sort)){
+    const {x,y,hill}=c;
+    const light=Math.max(.07,1-Math.hypot(x-world.sun.x,y-world.sun.y)/9);
+    const xDown=active(x+1,y)?world.cells[key(x+1,y)].hill:0;
+    const yDown=active(x,y+1)?world.cells[key(x,y+1)].hill:0;
+    const selected=cursor?.x===x&&cursor?.y===y;
+    shapes+=`<g data-cell="${x},${y}" data-roofs="${c.building}" data-trees="${c.grove}">`;
+    for(const [q,down,shade] of [[1,xDown,'#40593c'],[2,yDown,'#2c4939']]){
+      if(down<hill){
+        const [a,b]=side(x,y,hill,q),[d,e]=side(x,y,down,q);
+        shapes+=poly([a,b,e,d],down===0?(q===1?'#674732':'#3e392f'):shade,faint);
+        for(let j=down===0?1:down+1;j<hill;j++) shapes+=line(...side(x,y,j,q),j%2?'#c4945d':'#b1b17b','stroke-opacity=".22" stroke-width="1"');
+      }
+    }
+    const t=top(x,y,hill);
+    const fill=c.path?'#d48c4b':hash(x+5,y)>.56?'#687b50':hash(x,y+4)>.48?'#5b724b':'#406b4d';
+    shapes+=poly(t,fill,faint);
+    if(light>.45)shapes+=poly(t,'#faaf3b',`opacity="${n(light*.26)}" pointer-events="none"`);
+    if(c.path)shapes+=line(iso(x+.18,y+.5,hill+.006),iso(x+.82,y+.5,hill+.006),'#f9ce89','stroke-width="1.25" stroke-dasharray="4 3"');
+    if(c.building)shapes+=building(c,light);
+    for(let i=0;i<c.grove;i++)shapes+=tree(c,i,light);
+    if(!c.building&&!c.grove&&c.path&&hash(y,x)>.77){
+      const p=iso(x+.73,y+.34,hill);
+      shapes+=`<path d="M${p.map(n).join(' ')}v-18h6" stroke="#393124" fill="none" stroke-width="1.3"/><circle cx="${n(p[0]+6)}" cy="${n(p[1]-18)}" r="2" fill="#fff0bb"/>`;
+    }
+    if(selected)shapes+=poly(t,'none','stroke="#ffdb77" stroke-width="3" stroke-dasharray="5 3" pointer-events="none"');
+    shapes+='</g>';
+  }
+  return header+shapes+`
+    <g fill="#e0ddba" opacity=".68" font-family="monospace" font-size="10" letter-spacing="2"><text x="27" y="31">INKFALL / TERRAIN 01</text><text x="732" y="625" text-anchor="end">CLIF CODE / 08</text></g>
+    <path d="M26 50v12h12m684 0h12V50M26 600v-12h12m684 0h12v12" stroke="#e0ddba" opacity=".45" fill="none"/>
+  </svg>`;
+}
