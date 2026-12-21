@@ -146,5 +146,10 @@ for (const file of files) {
   );
 }
 
+await renderPng('waiting-room.png', cardSvg({
+  title: 'The Waiting Room',
+  description: 'What should a form do when the signal drops?',
+  meta: 'EXPERIMENT 06 · INTERACTION DESIGN'
+}));
 await renderGameCards(root, outputDir);
 console.log('Generated post, site and game previews in public/og');
