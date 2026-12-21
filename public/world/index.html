@@ -15,49 +15,53 @@
 
     <style>@font-face{font-family:Nunito;font-style:normal;font-weight:200 1000;font-display:swap;src:url(fonts/web/nunito.woff2)format("woff2")}@font-face{font-family:Amatic SC;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/web/amatic-sc-700.woff2)format("woff2")}</style>
 
-    <link rel="preload" href="respawns/respawnsReferences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="behindTheScene/stars.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="intro/sound.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="palette.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="foliage/foliageSDF.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="bushes/bushesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="vehicle/default-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="playground/playgroundVisual-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="playground/playgroundPhysical-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="flowers/flowersReferences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="bricks/bricks-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="fences/fences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="benches/benches-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="explosiveCrates/explosiveCrates-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="lanterns/lanterns-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="terrain/terrain.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="terrain/terrain-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="floor/slabs.ktx" as="fetch" crossorigin>
-    <link rel="preload" href="birchTrees/birchTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="birchTrees/birchTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="oakTrees/oakTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="oakTrees/oakTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="cherryTrees/cherryTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="cherryTrees/cherryTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="scenery/scenery-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="areas/areas-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="poleLights/poleLights-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="whispers/whisperFlame.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="areas/satanStar.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="tornado/tornadoPathReferences-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="overlay/overlayPattern.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="interactivePoints/interactivePointsKeyIconCross.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="interactivePoints/interactivePointsKeyIconEnter.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="interactivePoints/interactivePointsKeyIconA.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="jukebox/jukeboxMusicNotes.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="achievements/glyphs.ktx?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="draco/draco_wasm_wrapper.js" as="fetch" crossorigin>
-    <link rel="preload" href="draco/draco_decoder.wasm" as="fetch" crossorigin>
-    <link rel="preload" href="basis/basis_transcoder.js" as="fetch" crossorigin>
-    <link rel="preload" href="basis/basis_transcoder.wasm" as="fetch" crossorigin>
-  <script type="module" crossorigin src="./assets/index-BUeDmqav.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/dist-DyxZ6Xhc.js">
+  <!-- World startup -->
+  <script type="module" fetchpriority="high" crossorigin src="./assets/index-BUeDmqav.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-C_V-rbCF.css">
+  <link rel="modulepreload" href="./assets/rapier-DrljmDvC.js" crossorigin>
+  <link rel="preload" href="./assets/rapier_wasm3d_bg-bb0TTxsO.wasm" as="fetch" crossorigin>
+  <!-- /World startup -->
+    <link rel="preload" href="respawns/respawnsReferences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="high">
+    <link rel="preload" href="behindTheScene/stars.ktx?cb=1" as="fetch" crossorigin fetchpriority="high">
+    <link rel="preload" href="intro/sound.ktx?cb=1" as="fetch" crossorigin fetchpriority="high">
+    <link rel="preload" href="palette.ktx?cb=1" as="fetch" crossorigin fetchpriority="high">
+    <link rel="preload" href="foliage/foliageSDF.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="bushes/bushesReferences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="vehicle/default-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="playground/playgroundVisual-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="playground/playgroundPhysical-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="flowers/flowersReferences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="bricks/bricks-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="fences/fences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="benches/benches-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="explosiveCrates/explosiveCrates-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="lanterns/lanterns-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="terrain/terrain.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="terrain/terrain-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="floor/slabs.ktx" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="birchTrees/birchTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="birchTrees/birchTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="oakTrees/oakTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="oakTrees/oakTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="cherryTrees/cherryTreesVisual-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="cherryTrees/cherryTreesReferences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="scenery/scenery-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="areas/areas-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="poleLights/poleLights-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="whispers/whisperFlame.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="areas/satanStar.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="tornado/tornadoPathReferences-compressed.glb?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="overlay/overlayPattern.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="interactivePoints/interactivePointsKeyIconCross.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="interactivePoints/interactivePointsKeyIconEnter.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="interactivePoints/interactivePointsKeyIconA.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="jukebox/jukeboxMusicNotes.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="achievements/glyphs.ktx?cb=1" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="draco/draco_wasm_wrapper.js" as="fetch" crossorigin fetchpriority="high">
+    <link rel="preload" href="draco/draco_decoder.wasm" as="fetch" crossorigin fetchpriority="high">
+    <link rel="preload" href="basis/basis_transcoder.js" as="fetch" crossorigin fetchpriority="high">
+    <link rel="preload" href="basis/basis_transcoder.wasm" as="fetch" crossorigin fetchpriority="high">
+  <link rel="modulepreload" crossorigin href="./assets/dist-DyxZ6Xhc.js">
 </head>
 <body>
 

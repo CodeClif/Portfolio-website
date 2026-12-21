@@ -25,22 +25,32 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || !mine(request.url) || request.headers.has('range')) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(VERSION);
-    // the page itself: newest first, saved copy when there is no signal
-    if (request.mode === 'navigate') {
-      const page = new URL(request.url);
-      const key = page.origin + page.pathname;
+  const opened = caches.open(VERSION);
+  if (request.mode === 'navigate') {
+    const page = new URL(request.url);
+    const key = page.origin + page.pathname;
+    // A returning player can start from the saved copy on a slow or lost signal.
+    // Keep refreshing in the background so the next visit still gets fresh HTML.
+    const replies = fetch(request).then(response => ({ response, copy: response.ok ? response.clone() : null }));
+    const fresh = replies.then(({ response }) => response);
+    event.waitUntil(Promise.all([opened, replies]).then(([cache, { copy }]) => {
+      if (copy) return cache.put(key, copy);
+    }).catch(() => {}));
+    event.respondWith((async () => {
+      const saved = await (await opened).match(key);
+      if (!saved) return fresh;
+      let timer;
       try {
-        const fresh = await fetch(request);
-        if (fresh.ok) await cache.put(key, fresh.clone());
-        return fresh;
-      } catch (error) {
-        const saved = await cache.match(key);
-        if (saved) return saved;
-        throw error;
+        const wait = new Promise(resolve => { timer = setTimeout(() => resolve(saved), 1000); });
+        return await Promise.race([fresh.catch(() => saved), wait]);
+      } finally {
+        clearTimeout(timer);
       }
-    }
+    })());
+    return;
+  }
+  event.respondWith((async () => {
+    const cache = await opened;
     const saved = await cache.match(request, { ignoreVary: true });
     if (saved) return saved;
     const response = await fetch(request);
