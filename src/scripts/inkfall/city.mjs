@@ -80,7 +80,7 @@ function tree(c,index,light){
   <path d="M${n(x-6)} ${n(y-h*.47)}q-3 -17 8 ${-n(h*.37)}" stroke="#b8bd6a" stroke-opacity=".54" stroke-width="1.4" fill="none"/>`;
 }
 
-export function renderIsland(world,cursor=null){
+export function renderIsland(world,cursor=null, lastMark=null){
   const step=(world.sun.x-world.sun.y)/11;
   const sunX=380+step*245,sunY=73+((world.sun.x+world.sun.y)%9)*4;
   const tint=(world.sun.x+world.sun.y)%3===0?'#e9ac66':'#faaf3b';
@@ -95,9 +95,9 @@ export function renderIsland(world,cursor=null){
   </defs>
   <path d="M0 0h760v650H0z" fill="url(#if-sky)"/>
   <path d="M0 0h760v440H0z" fill="url(#if-halo)"/>
-  <circle cx="${n(sunX)}" cy="${n(sunY)}" r="38" fill="${tint}"/>
+  <g ${lastMark?.mode==='sun'?'class="if-moon-pulse"':''}><circle cx="${n(sunX)}" cy="${n(sunY)}" r="38" fill="${tint}"/>
   <circle cx="${n(sunX)}" cy="${n(sunY)}" r="39" fill="url(#if-dots)"/>
-  <circle cx="${n(sunX)}" cy="${n(sunY)}" r="49" stroke="#ffdc9a" stroke-opacity=".42" stroke-dasharray="2 5" fill="none"/>
+  <circle cx="${n(sunX)}" cy="${n(sunY)}" r="49" stroke="#ffdc9a" stroke-opacity=".42" stroke-dasharray="2 5" fill="none"/></g>
   <path fill="#765848" d="M0 188 119 116l58 41 72 32 49-25 102 54 90-68 51-31 112 53 55-16 52 38v156H0z"/>
   <path d="M0 209 112 138l126 79 58-35 97 40m12 4 126-93 104 49" stroke="#e9b989" opacity=".29" stroke-width="1.2" fill="none"/>
   <path fill="#3c4e3d" d="M0 253 79 198l50 17 52-17 105 64 72-3 88-41 94 19 76-61 65 24 79-6v156H0z"/>
@@ -108,6 +108,7 @@ export function renderIsland(world,cursor=null){
   <ellipse cx="381" cy="421" rx="300" ry="111" fill="#101f19" opacity=".6"/>
   <ellipse cx="381" cy="429" rx="314" ry="116" fill="none" stroke="#afbd94" stroke-opacity=".24"/>
   <ellipse cx="381" cy="433" rx="323" ry="122" fill="none" stroke="#afbd94" stroke-opacity=".16"/>
+  <path class="if-water-glint" d="M79 459c85 115 511 123 608-10M45 490c130 114 517 136 655-7" fill="none" stroke="#c3bf84" stroke-opacity=".46" stroke-width="1.6" stroke-dasharray="5 95" stroke-linecap="round"/>
   `;
   let shapes='';
   for(const c of world.cells.filter(c=>c.hill).sort(sort)){
@@ -129,8 +130,11 @@ export function renderIsland(world,cursor=null){
     shapes+=poly(t,fill,faint);
     if(light>.45)shapes+=poly(t,'#faaf3b',`opacity="${n(light*.26)}" pointer-events="none"`);
     if(c.path)shapes+=line(iso(x+.18,y+.5,hill+.006),iso(x+.82,y+.5,hill+.006),'#f9ce89','stroke-width="1.25" stroke-dasharray="4 3"');
-    if(c.building)shapes+=building(c,light);
+    const hit=lastMark?.x===x&&lastMark?.y===y;
+    if(c.building)shapes+=hit&&lastMark.mode==='raise'?'<g class="if-roof-pop">'+building(c,light)+'</g>':building(c,light);
+    if(hit&&lastMark.mode==='grow')shapes+='<g class="if-tree-pop">';
     for(let i=0;i<c.grove;i++)shapes+=tree(c,i,light);
+    if(hit&&lastMark.mode==='grow')shapes+='</g>';
     if(!c.building&&!c.grove&&c.path&&hash(y,x)>.77){
       const p=iso(x+.73,y+.34,hill);
       shapes+=`<path d="M${p.map(n).join(' ')}v-18h6" stroke="#393124" fill="none" stroke-width="1.3"/><circle cx="${n(p[0]+6)}" cy="${n(p[1]-18)}" r="2" fill="#fff0bb"/>`;

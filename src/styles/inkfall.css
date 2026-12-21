@@ -57,3 +57,85 @@
  .inkfall .if-actions .ggds-button{min-height:44px}
  .if-footer{padding-bottom:12px;margin-top:8px}
 }
+
+/* Each ink spills out of the artboard and into the instrument around it. */
+.inkfall {
+ --wash:#6f2727;--glow:#a23a33;--edge:#b46b56;--accent-text:#ffb9a7;
+ background:
+  radial-gradient(ellipse at 76% 12%, var(--wash), transparent 48%),
+  radial-gradient(ellipse at 8% 82%, #264c36 0%, transparent 39%),
+  #111b16;
+}
+.inkfall[data-mode=sun]{--wash:#6e4b23;--glow:#bf7b2c;--edge:#d3a668;--accent-text:#fbd18c}
+.inkfall[data-mode=grow]{--wash:#245a44;--glow:#35775b;--edge:#80aa7e;--accent-text:#cae3b4}
+.if-header {border-color:#ead6aa55}
+.if-edition {color:#f1deb7}
+.if-titlebar h1 {text-shadow:0 3px 0 #392423a3,0 12px 34px #0008}
+.if-titlebar h1 span{color:var(--accent-text)}
+.if-kicker,.if-whisper {color:#eed7ad}
+.if-layout {column-gap:clamp(18px,3vw,44px)}
+.if-view{
+ position:relative;
+ box-shadow:0 0 0 4px #14161099,0 0 0 5px var(--edge),0 24px 55px #0409078c,0 0 57px -20px var(--glow);
+ border:1px solid #edcb9170;border-radius:12px;
+}
+.if-stage-indicator{
+ position:absolute;z-index:2;right:9px;bottom:10px;display:flex;align-items:center;gap:6px;
+ padding:5px 8px;border-radius:20px;font:650 .56rem/1.15 ui-monospace,monospace;letter-spacing:.065em;
+ color:#ffedc2;background:#14221def;border:1px solid var(--edge);pointer-events:none;
+}
+.if-stage-indicator i{width:8px;height:8px;border-radius:50%;background:var(--mode);border:1px solid #ffffff70;box-shadow:0 0 8px var(--glow)}
+.if-inks {gap:8px}
+.inkfall .if-tool{
+ min-height:66px;gap:9px;padding:6px 12px;border:1px solid #efc39a85;border-radius:10px;
+ color:#fff8e8;background:linear-gradient(130deg,#0000,#0003),var(--tool-ink);
+ box-shadow:inset 0 1px 0 #fff4,0 5px 10px #0005;transition:filter .16s,transform .16s;
+}
+.inkfall .if-tool[data-mode=sun]{color:#2c2112;border-color:#ffe7a2}
+.inkfall .if-tool[data-mode=grow]{border-color:#80ad91}
+.inkfall .if-tool:hover{filter:brightness(1.13);color:#fff8e8;background:linear-gradient(130deg,#0000,#0003),var(--tool-ink)}
+.inkfall .if-tool[data-mode=sun]:hover{color:#2c2112}
+.inkfall .if-tool[aria-pressed=true]{border:2px solid #ffedca;background:linear-gradient(125deg,#ffffff22,#0000 71%),var(--tool-ink);box-shadow:inset 0 1px 0 #fff5,0 0 0 2px #0c1c14,0 5px 20px #0006;transform:translateY(-2px)}
+.if-tool-label{min-width:0;display:grid;text-align:left;line-height:1.07}
+.if-tool-label small{font-size:.62rem;font-weight:700;letter-spacing:.04em}
+.if-tool-label strong{font-size:clamp(.87rem,2vw,1.22rem);letter-spacing:-.035em}
+.if-tool svg{width:25px;height:25px}
+.if-tool kbd{color:inherit;border:1px solid currentColor;border-radius:5px;padding:3px 5px}
+.if-hint,.if-message {color:#f2dcb1}
+.inkfall .if-actions .ggds-button{background:#15251bd4;border-color:#b8a785a1}
+.inkfall .if-actions .if-save{background:#faaf3b;color:#231b0c;border-color:#ffcf7e}
+.if-splashes{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+.if-splash{position:absolute;width:34px;height:34px;display:block;color:var(--accent-text);transform:translate(-50%,-50%);animation:if-splash-out .64s ease-out forwards;border:2px solid currentColor;border-radius:50%;box-shadow:0 0 13px currentColor}
+.if-splash i,.if-splash b{display:block;position:absolute;background:currentColor;border-radius:2px}
+.if-splash i{width:8px;height:3px;left:11px;top:14px}
+.if-splash b{width:3px;height:8px;left:13px;top:12px}
+.if-splash[data-ink=raise]{color:#ffc3a7;border-radius:5px;animation-name:if-stamp-out}
+.if-splash[data-ink=sun]{color:#ffcd64;outline:1px dashed #ffdb8d;outline-offset:4px}
+.if-splash[data-ink=grow]{color:#b9ef9f;border-style:dashed}
+.if-splash[data-ink=grow] i,.if-splash[data-ink=grow] b{border-radius:80% 0 80% 0;width:8px;height:7px}
+.if-splash[data-ink=grow] i{left:9px;top:11px;transform:rotate(90deg)}
+.if-splash[data-ink=grow] b{left:14px;top:8px}
+#if-scene :is(.if-roof-pop,.if-tree-pop,.if-moon-pulse){transform-box:fill-box;transform-origin:center bottom}
+.if-roof-pop{animation:if-land .33s cubic-bezier(.3,.7,.3,1) both}
+.if-tree-pop{animation:if-grow .42s cubic-bezier(.3,.7,.3,1) both}
+.if-moon-pulse{animation:if-moon .37s ease-out both}
+.if-water-glint{animation:if-water-flow 19s linear infinite}
+@keyframes if-splash-out{from{opacity:.95;transform:translate(-50%,-50%) scale(.46)}to{opacity:0;transform:translate(-50%,-56%) scale(1.8)}}
+@keyframes if-stamp-out{from{opacity:.95;transform:translate(-50%,-50%) rotate(45deg) scale(.46)}to{opacity:0;transform:translate(-50%,-76%) rotate(45deg) scale(1.32)}}
+@keyframes if-land{from{transform:translateY(-8px) scaleY(.8);opacity:.72}to{transform:translateY(0) scaleY(1);opacity:1}}
+@keyframes if-grow{from{transform:scale(.52);opacity:.6}to{transform:scale(1);opacity:1}}
+@keyframes if-moon{from{transform:scale(.78);opacity:.65}to{transform:scale(1);opacity:1}}
+@keyframes if-water-flow{to{stroke-dashoffset:-200}}
+@media(max-width:770px){
+ .if-layout{gap:9px}
+ .if-header{padding:3px 0}
+ .if-titlebar{padding:1px 0 4px}
+ .inkfall .if-tool{min-height:53px;padding:5px 6px;gap:4px;border-radius:8px}
+ .if-tool svg{width:17px;height:17px}
+ .if-inks{gap:5px}
+ .if-tool-label small{font-size:.54rem;letter-spacing:0}
+ .if-tool-label strong{font-size:.87rem}
+ .if-stage-indicator{right:5px;bottom:6px;font-size:.49rem;padding:4px 6px}
+ .if-actions .if-save{margin-inline-start:auto}
+}
+@media(prefers-reduced-motion:reduce){.inkfall *{transition:none!important;animation:none!important}.if-splashes{display:none}}

@@ -19,6 +19,12 @@ test('each ink has a distinct rule; edits are immutable',()=>{
   assert.notEqual(renderIsland(grown),renderIsland(lit));
   assert.deepEqual(createWorld(),original);
 });
+test('live effects stay out of the exported poster',()=>{
+  const world=editWorld(createWorld(),'raise',6,6);
+  assert.match(renderIsland(world,null,{mode:'raise',x:6,y:6}),/if-roof-pop/);
+  assert.match(renderIsland(world,null,{mode:'sun',x:6,y:6}),/if-moon-pulse/);
+  assert.doesNotMatch(renderIsland(world),/if-roof-pop|if-moon-pulse/);
+});
 test('the coastline rejects actions, and cursor movement is bounded',()=>{
   const w=createWorld();
   for(const point of [[-1,2],[11,11],[7.5,7],[20,20]])assert.equal(editWorld(w,'raise',...point),w);

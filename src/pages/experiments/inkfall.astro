@@ -6,9 +6,9 @@ import { createWorld, PALETTE, renderIsland } from '../../scripts/inkfall/city.m
 import '../../styles/inkfall.css';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const tools = [
-  {id:'raise', label:'Raise', index:'1', icon:'M4 20V10h7v10M11 20V4h9v16M4 20h16m-6-12h3m-3 4h3m-10 2h2'},
-  {id:'sun', label:'Relight', index:'2', icon:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'},
-  {id:'grow', label:'Grow', index:'3', icon:'M12 21v-9m0 4c0-8 5-11 9-11 0 7-4 11-9 11Zm0 1C10 10 5 8 2 8c0 6 5 10 10 9Z'},
+  {id:'raise', label:'Raise', material:'Red ink', index:'1', icon:'M4 20V10h7v10M11 20V4h9v16M4 20h16m-6-12h3m-3 4h3m-10 2h2'},
+  {id:'sun', label:'Relight', material:'Gold ink', index:'2', icon:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'},
+  {id:'grow', label:'Grow', material:'Green ink', index:'3', icon:'M12 21v-9m0 4c0-8 5-11 9-11 0 7-4 11-9 11Zm0 1C10 10 5 8 2 8c0 6 5 10 10 9Z'},
 ];
 ---
 <BaseLayout title="Inkfall" description="A hillside city shaped by three inks. Raise roofs, move the sun, and grow a canopy." immersive={true} socialImage={`${base}og/inkfall.png`}>
@@ -20,24 +20,26 @@ const tools = [
       </header>
       <section class="if-layout" aria-labelledby="if-title">
         <header class="if-titlebar">
-          <p class="if-kicker">A CITY IN THREE INKS</p>
+          <p class="if-kicker">THE LIVING DIORAMA</p>
           <h1 id="if-title">Inkfall<span>.</span></h1>
-          <p class="if-whisper">Touch the hillside.</p>
+          <p class="if-whisper">One island. Three forces.</p>
         </header>
         <div class="if-view" id="if-board" role="group" tabindex="0" aria-label="Editable hillside city" aria-describedby="if-board-help">
           <div id="if-scene" set:html={renderIsland(createWorld())}/>
+          <div class="if-splashes" id="if-splashes" aria-hidden="true"></div>
+          <div class="if-stage-indicator" aria-hidden="true"><i></i><span id="if-stage-label">RAISING ROOFS</span></div>
           <span id="if-board-help" class="if-sr">Tap or drag over the hillside. Keyboard: arrow keys move the cursor; Enter or Space applies the chosen ink.</span>
         </div>
         <div class="if-controls">
           <div class="if-inks" role="group" aria-label="Choose what an ink does">
-            {tools.map(({id,label,index,icon})=>(
+            {tools.map(({id,label,material,index,icon})=>(
               <button type="button" class="ggds-button if-tool" disabled data-mode={id} style={`--tool-ink:${PALETTE[id]}`} aria-pressed={id==='raise'}>
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={icon}/></svg>
-                <span>{label}</span><kbd aria-hidden="true">{index}</kbd>
+                <span class="if-tool-label"><small>{material}</small><strong>{label}</strong></span><kbd aria-hidden="true">{index}</kbd>
               </button>
             ))}
           </div>
-          <p class="if-hint" id="if-hint">Red builds upwards. Tap a roof.</p>
+          <p class="if-hint" id="if-hint">Tap to build. Sweep to raise a whole street.</p>
           <div class="if-actions" role="group" aria-label="City actions">
             <button type="button" class="ggds-button" id="if-undo" disabled>Undo</button>
             <button type="button" class="ggds-button" id="if-reset" disabled>Reset</button>
