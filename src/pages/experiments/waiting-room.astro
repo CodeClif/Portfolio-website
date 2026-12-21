@@ -1,0 +1,126 @@
+---
+import '@ggds/css/core.min.css';
+import '@ggds/css/components/button.min.css';
+import '@ggds/css/components/field.min.css';
+import '@ggds/css/components/error-summary.min.css';
+import '@ggds/css/components/notice.min.css';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/waiting-room.css';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const profiles = [
+  { key: 'fast', name: 'Fast', detail: 'Quick reply' },
+  { key: 'slow', name: 'Slow', detail: 'Wait for it' },
+  { key: 'offline', name: 'Offline', detail: 'Drop the signal' },
+];
+---
+<BaseLayout title="The Waiting Room" description="A small lab about what a public-service form owes you when the signal drops." immersive={true} socialImage={`${base}og/waiting-room.png`}>
+  <main class="wr" id="waiting-room" data-phase="idle">
+    <header class="wr-top">
+      <a href={`${base}experiments/`}>← Clif Code / Experiments</a>
+      <span>LAB 06 <b>•</b> INTERFACE STUDY</span>
+    </header>
+
+    <section class="wr-hero" aria-labelledby="wr-title">
+      <div>
+        <p class="wr-kicker"><span></span> FORMS UNDER PRESSURE</p>
+        <h1 id="wr-title">The Waiting<br class="wr-break" /> Room<span>.</span></h1>
+        <p class="wr-deck">What should a form do when the signal drops?</p>
+      </div>
+      <svg class="wr-art" viewBox="0 0 380 220" fill="none" aria-hidden="true">
+        <path d="M0 178h380M0 196h380M0 214h380M32 0v220M88 0v220M144 0v220M200 0v220M256 0v220M312 0v220M368 0v220" stroke="#a6ccb9" stroke-opacity=".18"/>
+        <path d="M10 167h39l24-23 27 23h72l17-20 23 20h37l26-32 33 32h58" stroke="#a6ccb9" stroke-width="1.5"/>
+        <path d="M82 167v-16m89 20v-95c0-26 16-42 47-42h12m-57 50h-12m67-51h24l8 14h-29z" stroke="#faaf3b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="240" cy="46" r="35" fill="#faaf3b" fill-opacity=".09"/>
+        <circle cx="240" cy="46" r="53" stroke="#faaf3b" stroke-opacity=".38" stroke-dasharray="4 7"/>
+        <path d="M272 50h28m-4-5 5 5-5 5" stroke="#faaf3b" stroke-width="1.5"/>
+        <path d="M306 37h48v27h-48z" fill="#faaf3b"/>
+        <text x="312" y="54" fill="#1a2921" font-family="monospace" font-size="10" font-weight="700">LAMP 06</text>
+        <circle cx="120" cy="196" r="5" fill="#c52628"/><circle cx="134" cy="196" r="5" fill="#faaf3b"/><circle cx="148" cy="196" r="5" fill="#7bb492"/>
+      </svg>
+    </section>
+
+    <section class="wr-console" aria-labelledby="wr-console-title">
+      <div class="wr-console-copy">
+        <p class="wr-kicker">01 / CHANGE THE CONDITIONS</p>
+        <h2 id="wr-console-title">Set the signal</h2>
+        <p>Try Slow, then switch to Offline while the report is sending.</p>
+      </div>
+      <fieldset class="ggds-fieldset wr-profiles" id="wr-profiles" disabled>
+        <legend class="wr-visually-hidden">Simulated connection</legend>
+        {profiles.map(({key, name, detail}) => (
+          <label class="wr-profile">
+            <input type="radio" name="connection" value={key} checked={key === 'fast'} />
+            <span><strong>{name}</strong><small>{detail}</small></span>
+          </label>
+        ))}
+      </fieldset>
+      <noscript><p>This simulator needs JavaScript. A good form keeps your draft when the connection fails and offers a retry.</p></noscript>
+    </section>
+
+    <div class="wr-workbench">
+      <section class="wr-card" aria-labelledby="wr-report-title">
+        <p class="wr-kicker">02 / TRY THE FORM</p>
+        <h2 id="wr-report-title" tabindex="-1">Report a streetlight</h2>
+        <p class="wr-intro">The sample is ready to send. Change it if you like, but don’t enter real personal details.</p>
+        <form id="wr-form" action="#wr-report-title" novalidate autocomplete="off">
+          <fieldset class="ggds-fieldset wr-fields" id="wr-fields" disabled>
+            <legend class="wr-visually-hidden">Fictional report fields</legend>
+            <div id="wr-summary" class="ggds-error-summary" tabindex="-1" aria-labelledby="wr-summary-title" hidden>
+              <h3 id="wr-summary-title" class="ggds-error-summary__title">Check your report</h3>
+              <ul id="wr-errors" class="ggds-error-summary__list"></ul>
+            </div>
+            <div class="ggds-field" id="wr-place-field">
+              <label class="ggds-label" for="wr-place">Where is it?</label>
+              <p class="ggds-hint" id="wr-place-hint">A nearby street or landmark.</p>
+              <p class="ggds-error-message" id="wr-place-error" hidden></p>
+              <input class="ggds-input" id="wr-place" type="text" value="Lamp 06, Market Lane" maxlength="80" required aria-describedby="wr-place-hint" />
+            </div>
+            <div class="ggds-field" id="wr-detail-field">
+              <label class="ggds-label" for="wr-detail">What happened?</label>
+              <p class="ggds-hint" id="wr-detail-hint">Describe the problem in 240 characters or less.</p>
+              <p class="ggds-error-message" id="wr-detail-error" hidden></p>
+              <textarea class="ggds-textarea" id="wr-detail" rows="3" maxlength="240" required aria-describedby="wr-detail-hint">The lamp outside the market gate hasn’t switched on since Friday.</textarea>
+            </div>
+            <div class="wr-actions">
+              <button class="ggds-button" id="wr-send" type="submit"><span class="wr-spinner" aria-hidden="true" hidden></span><span id="wr-send-label">Submit report</span></button>
+              <span>DEMO ONLY</span>
+            </div>
+          </fieldset>
+          <div id="wr-offline" class="ggds-notice ggds-notice--danger wr-note" hidden>
+            <p class="ggds-notice__title">Connection lost. Nothing was sent.</p>
+            <p>Your report is still here. Choose Fast or Slow, then retry.</p>
+          </div>
+          <p class="wr-visually-hidden" role="status" id="wr-announcement"></p>
+        </form>
+        <section id="wr-receipt" class="wr-receipt" tabindex="-1" aria-labelledby="wr-receipt-title" hidden>
+          <p class="wr-kicker">SIMULATED RECEIPT</p>
+          <h3 id="wr-receipt-title">Report received</h3>
+          <p id="wr-ticket" class="wr-ticket"></p>
+          <dl><dt>Location</dt><dd id="wr-receipt-place"></dd><dt>Report</dt><dd id="wr-receipt-detail"></dd></dl>
+          <p>No request was sent to an agency. This receipt only exists on this page.</p>
+          <button id="wr-reset" type="button" class="ggds-button ggds-button--secondary">Run another test</button>
+        </section>
+      </section>
+
+      <aside class="wr-rail" aria-labelledby="wr-rail-title">
+        <p class="wr-kicker">03 / WATCH WHAT CHANGES</p>
+        <h2 id="wr-rail-title">Behind the button</h2>
+        <dl class="wr-readout"><div><dt>Connection</dt><dd id="wr-current-profile">Fast</dd></div><div><dt>Form state</dt><dd id="wr-current-status">Ready</dd></div></dl>
+        <ol id="wr-log" class="wr-log">
+          <li><span>Ready to send</span><small>The form has not sent anything.</small></li>
+        </ol>
+        <div class="wr-principle"><strong>Keep the draft. Explain the wait.</strong><p>A spinner alone can’t tell you whether your report was lost, sent twice, or never sent.</p></div>
+      </aside>
+    </div>
+
+    <footer class="wr-foot">
+      <p>Independent experiment by Clif Code. Built with <a href="https://github.com/ghana-gds/ggds">public GGDS components</a>, inspired by <a href="https://x.com/qrsyth">Sena Quashie’s</a> specimen board and Alex Cristache’s colour study. Not a government service.</p>
+      <a href={`${base}experiments/`}>More experiments →</a>
+    </footer>
+  </main>
+  <script>
+    import { setupWaitingRoom } from '../../scripts/waiting-room.mjs';
+    setupWaitingRoom(document.getElementById('waiting-room'));
+  </script>
+</BaseLayout>
