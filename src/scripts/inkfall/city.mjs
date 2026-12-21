@@ -33,6 +33,29 @@ export function editWorld(world,mode,x,y){
   const cells=world.cells.slice();cells[key(x,y)]=cell;
   return {...world,cells};
 }
+const defaultWorld=createWorld();
+export function encodeCity(world){
+  return `1:${world.sun.x},${world.sun.y}:${world.cells.map(c=>(c.building*4+c.grove).toString(16)).join('')}`;
+}
+export function decodeCity(value){
+  if(typeof value!=='string'||value.length>155)return null;
+  const match=/^1:(\d{1,2}),(\d{1,2}):([0-9a-f]{144})$/.exec(value);
+  if(!match)return null;
+  const [,sx,sy,data]=match,x=Number(sx),y=Number(sy);
+  if(!active(x,y))return null;
+  const cells=defaultWorld.cells.map((c,i)=>{
+    const code=parseInt(data[i],16);
+    return {...c,building:c.hill?code>>2:0,grove:c.hill?code&3:0};
+  });
+  return {cells,sun:{x,y}};
+}
+// Sample between pointer events so quick strokes don't skip the blocks they cross.
+export function strokePoints(from,to){
+  if(!from)return [to];
+  const dx=to.x-from.x,dy=to.y-from.y;
+  const steps=Math.min(32,Math.max(1,Math.ceil(Math.hypot(dx,dy)/4)));
+  return Array.from({length:steps},(_,i)=>({x:from.x+dx*(i+1)/steps,y:from.y+dy*(i+1)/steps}));
+}
 export function moveCursor(cursor,dx,dy){
   for(let k=1;k<SIZE;k++){const x=cursor.x+dx*k,y=cursor.y+dy*k;if(active(x,y))return {x,y};}
   return cursor;

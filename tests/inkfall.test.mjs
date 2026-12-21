@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
-import { PALETTE, createWorld, editWorld, renderIsland, moveCursor } from '../src/scripts/inkfall/city.mjs';
+import { PALETTE, createWorld, editWorld, renderIsland, moveCursor, encodeCity, decodeCity, strokePoints } from '../src/scripts/inkfall/city.mjs';
 
 test('each ink has a distinct rule; edits are immutable',()=>{
   const original=createWorld(), roof=original.cells.findIndex(c=>c.x===6&&c.y===6);
@@ -46,4 +46,26 @@ test('the linked static city works as artwork before JS and respects its size bu
   const js=[...page.matchAll(/<script type="module" src="([^"]+)"/g)].map(m=>m[1]);
   const sizes=await Promise.all(js.map(url=>read(url.slice(base.length)).then(bytes=>gzipSync(bytes).length)));
   assert.ok(js.some(url=>url.includes('inkfall'))&&sizes.reduce((a,b)=>a+b,0)<13*1024);
+});
+
+test('saved cities round-trip and invalid or off-island data cannot alter the terrain',()=>{
+  const altered=editWorld(editWorld(editWorld(createWorld(),'raise',6,6),'grow',7,7),'sun',9,7);
+  const encoded=encodeCity(altered);
+  assert.ok(encoded.length<160);
+  assert.deepEqual(decodeCity(encoded),altered);
+  assert.equal(decodeCity(encoded.replace('9,7','99,7')),null);
+  assert.equal(decodeCity(encoded.replace('9,7','0,0')),null);
+  assert.equal(decodeCity(encoded+'a'),null);
+  assert.equal(decodeCity('[0]'),null);
+  const water=decodeCity(encoded.replace(/:[a-f0-9]{144}$/,':f'.padEnd(145,'0')));
+  assert.equal(water.cells[0].hill,0);
+  assert.equal(water.cells[0].building,0);
+});
+test('quick strokes sample intermediate points with a bounded workload',()=>{
+  assert.deepEqual(strokePoints(null,{x:5,y:4}),[{x:5,y:4}]);
+  const points=strokePoints({x:0,y:0},{x:48,y:0});
+  assert.equal(points.length,12);
+  assert.deepEqual(points[5],{x:24,y:0});
+  assert.deepEqual(points.at(-1),{x:48,y:0});
+  assert.equal(strokePoints({x:0,y:0},{x:1500,y:900}).length,32);
 });

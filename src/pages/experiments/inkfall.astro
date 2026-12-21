@@ -28,7 +28,7 @@ const tools = [
           <div id="if-scene" set:html={renderIsland(createWorld())}/>
           <div class="if-splashes" id="if-splashes" aria-hidden="true"></div>
           <div class="if-stage-indicator" aria-hidden="true"><i></i><span id="if-stage-label">RAISING ROOFS</span></div>
-          <span id="if-board-help" class="if-sr">Tap or drag over the hillside. Keyboard: arrow keys move the cursor; Enter or Space applies the chosen ink.</span>
+          <span id="if-board-help" class="if-sr">Tap or drag over the hillside. Keyboard: arrow keys move the cursor; Enter or Space applies the chosen ink. Ctrl or Command Z undoes; add Shift to redo.</span>
         </div>
         <div class="if-controls">
           <div class="if-inks" role="group" aria-label="Choose what an ink does">
@@ -42,6 +42,7 @@ const tools = [
           <p class="if-hint" id="if-hint">Tap to build. Sweep to raise a whole street.</p>
           <div class="if-actions" role="group" aria-label="City actions">
             <button type="button" class="ggds-button" id="if-undo" disabled>Undo</button>
+            <button type="button" class="ggds-button" id="if-redo" disabled>Redo</button>
             <button type="button" class="ggds-button" id="if-reset" disabled>Reset</button>
             <button type="button" class="ggds-button if-save" id="if-save" disabled>Save city</button>
           </div>
@@ -49,7 +50,7 @@ const tools = [
           <noscript><p>Enable JavaScript to shape the hillside.</p></noscript>
         </div>
       </section>
-      <footer class="if-footer"><span>Original interactive study · Clif Code</span><span>Fictional terrain, made in your browser.</span></footer>
+      <footer class="if-footer"><span>Original interactive study · Clif Code</span><span>Your city stays in this browser.</span></footer>
     </div>
   </main>
   <script>
