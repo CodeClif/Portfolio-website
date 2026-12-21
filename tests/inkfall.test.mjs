@@ -69,3 +69,11 @@ test('quick strokes sample intermediate points with a bounded workload',()=>{
   assert.deepEqual(points.at(-1),{x:48,y:0});
   assert.equal(strokePoints({x:0,y:0},{x:1500,y:900}).length,32);
 });
+
+test('the original island retains its silhouette with varied roofs and stepped terraces',()=>{
+  const island=renderIsland(createWorld());
+  for(const style of ['gable','shop','terrace','hip'])assert.match(island,new RegExp('data-roof-style="'+style+'"'));
+  assert.match(island,/data-terrace-step/);
+  assert.match(island,/A terraced hillside city above emerald water/);
+  assert.match(island,/viewBox="0 0 760 650"/);
+});
