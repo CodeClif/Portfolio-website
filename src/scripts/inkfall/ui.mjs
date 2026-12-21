@@ -1,9 +1,9 @@
 import { createWorld, editWorld, moveCursor, renderIsland, VIEW } from './city.mjs';
 
 const modes={
-  raise:{hint:'Red builds upwards. Tap a roof.', done:'Roofs changed.'},
-  sun:{hint:'Gold moves the sun. Follow the lit windows.', done:'Sun moved and windows relit.'},
-  grow:{hint:'Green grows trees, even on roofs.', done:'Canopy changed.'},
+  raise:{hint:'Tap to build. Sweep to raise a whole street.', stage:'RAISING ROOFS', done:'Roofs changed.'},
+  sun:{hint:'Drag across the ridge. Watch the windows follow the sun.', stage:'CHASING LIGHT', done:'Sun moved and windows relit.'},
+  grow:{hint:'Plant a canopy, even on rooftops.', stage:'GROWING CANOPY', done:'Canopy changed.'},
 };
 const imageFrom=url=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});
 async function saveCity(world){
@@ -30,10 +30,11 @@ export function setupInkfall(root){
   const board=el('board'), view=el('scene'), history=[];
   const buttons=[...root.querySelectorAll('button[data-mode]')];
   let world=createWorld(), mode='raise', cursor={x:6,y:6};
-  let showCursor=false, frame=0, stroke=null, saving=false;
+  let showCursor=false, frame=0, stroke=null, saving=false, lastMark=null;
   function render(){
     frame=0;
-    view.innerHTML=renderIsland(world,showCursor?cursor:null);
+    view.innerHTML=renderIsland(world,showCursor?cursor:null,lastMark);
+    lastMark=null;
     el('undo').disabled=history.length===0;
     el('reset').disabled=history.length===0;
   }
@@ -44,19 +45,37 @@ export function setupInkfall(root){
     mode=next;root.dataset.mode=mode;
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
     el('hint').textContent=modes[mode].hint;
+    el('stage-label').textContent=modes[mode].stage;
   }
   function edit(x,y,keep=true){
     const next=editWorld(world,mode,x,y);
     if(next===world)return false;
     if(keep)remember(world);
-    world=next;queue();return true;
+    world=next;lastMark={mode,x,y};queue();return true;
   }
   function brush(event){
     const tile=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-cell]');
     if(!tile || !view.contains(tile) || stroke.seen.has(tile.dataset.cell))return;
     stroke.seen.add(tile.dataset.cell);
     const [x,y]=tile.dataset.cell.split(',').map(Number);
-    if(edit(x,y,!stroke.changed))stroke.changed=true;
+    if(edit(x,y,!stroke.changed)){
+      stroke.changed=true;
+      splash(event.clientX,event.clientY);
+    }
+  }
+  function splash(x,y){
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const layer=el('splashes'), bounds=board.getBoundingClientRect();
+    const mark=document.createElement('span');
+    mark.className='if-splash';
+    mark.dataset.ink=mode;
+    mark.style.left=`${x-bounds.left}px`;
+    mark.style.top=`${y-bounds.top}px`;
+    mark.append(document.createElement('i'),document.createElement('b'));
+    if(layer.childElementCount>=9)layer.firstElementChild.remove();
+    layer.append(mark);
+    mark.addEventListener('animationend',e=>{if(e.target===mark)mark.remove();});
+    setTimeout(()=>mark.remove(),900);
   }
   board.addEventListener('pointerdown',event=>{
     if(stroke||event.button!==0||!event.isPrimary)return;
