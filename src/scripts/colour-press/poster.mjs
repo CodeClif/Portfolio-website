@@ -15,10 +15,10 @@ export const scenes = [
 export const posterSize = { width:640, height:820 };
 export const rotateScene = (index, delta) => ((index + delta) % scenes.length + scenes.length) % scenes.length;
 
-export function renderPoster(index, ink) {
+export function renderPoster(index, ink, {preview=false}={}) {
   const s = scenes[index], c = { ...inks[ink], mood:ink };
   const number = String(index + 1).padStart(2,'0');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="820" viewBox="0 0 640 820" role="img" aria-labelledby="cp-work-title cp-work-desc">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${preview ? 760 : 820}" viewBox="0 0 640 ${preview ? 760 : 820}" role="img" aria-labelledby="cp-work-title cp-work-desc">
   <title id="cp-work-title">${s.title}, ${c.name} edition</title>
   <desc id="cp-work-desc">${s.caption}</desc>
   <defs>
@@ -33,7 +33,7 @@ export function renderPoster(index, ink) {
   <path fill="#f6eddb" d="M0 760h640v60H0z"/>
   <path d="M0 760h640" stroke="${c.base}" stroke-width="4"/>
   <g fill="#1d261c">
-    <text x="23" y="796" font-family="Georgia,serif" font-size="26" font-weight="700" letter-spacing="-.35">${s.title}</text>
+    <text x="23" y="796" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700" letter-spacing="-.35">${s.title}</text>
     <text x="614" y="784" text-anchor="end" font-family="monospace" font-size="10" letter-spacing="1.2">COLOUR PRESS / CLIF CODE</text>
     <text x="614" y="803" text-anchor="end" font-family="monospace" font-size="12" font-weight="700" letter-spacing="1.5">PLATE ${number} · ${c.name.toUpperCase()}</text>
   </g>
