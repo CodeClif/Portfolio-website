@@ -1,10 +1,11 @@
 import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
+import { gameSocial } from './scripts/game-social.mjs';
 
 const isIpfs = process.env.DEPLOY_TARGET === 'ipfs';
 
 export default defineConfig({
-  integrations: [mdx()],
+  integrations: [mdx(), gameSocial()],
   site: process.env.SITE_URL || 'https://codeclif.github.io',
   base: isIpfs ? '/' : '/Portfolio-website',
   trailingSlash: 'always',

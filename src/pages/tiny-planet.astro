@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
-<BaseLayout title="Tiny Planet" description="BMX on a tiny planet. The world rolls under you and the track keeps looping." immersive={true}>
+<BaseLayout title="Tiny Planet" description="BMX on a tiny planet. The world rolls under you and the track keeps looping." immersive={true} socialImage={`${base}og/game-tiny-planet.png`}>
   <div class="tp" id="tp" data-base={base}>
     <canvas id="tp-canvas" aria-label="Tiny Planet. Drag to steer. Jump, Trick, Brake and Boost buttons at the bottom. Swipe up or down in the air to flip."></canvas>
     <a class="tp-back" href={base} aria-label="Back to Clif Code">←</a>

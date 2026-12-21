@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
-<BaseLayout title="Battle" description="Paint two armies and watch them fight." immersive={true}>
+<BaseLayout title="Battle" description="Paint two armies and watch them fight." immersive={true} socialImage={`${base}og/game-battle.png`}>
   <div class="war" data-base={base}>
     <canvas id="field" aria-label="Battlefield. Drag to paint fighters, red on the left and blue on the right."></canvas>
     <a class="round back" href={base} aria-label="Back to Clif Code">←</a>

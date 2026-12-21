@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+import { renderGameCards } from './render-game-cards.mjs';
 
 const root = process.cwd();
 const postsDir = path.join(root, 'src/pages/posts');
@@ -145,4 +146,5 @@ for (const file of files) {
   );
 }
 
-console.log(`Generated ${files.length + 1} social preview images in public/og`);
+await renderGameCards(root, outputDir);
+console.log('Generated post, site and game previews in public/og');
