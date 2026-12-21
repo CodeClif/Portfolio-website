@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 const base = import.meta.env.BASE_URL;
 const url = (path: string) => `${base.replace(/\/$/, '')}/${path}/`;
 const experiments = [
+  { number: '07', title: 'The Colour Press', summary: 'Three inks. Three city scenes. Your poster.', topic: 'Colour & interaction', href: url('experiments/colour-press'), kind: 'press', external: false, preview: false },
   { number: '06', title: 'The Waiting Room', summary: 'What should a form do when the signal drops?', topic: 'Interaction design', href: url('experiments/waiting-room'), kind: 'waiting', external: false, preview: false },
   { number: '01', title: 'Go Race', summary: 'One queue. Two strategies.', topic: 'Concurrency', href: url('go-race'), kind: 'race', external: false, preview: false },
   { number: '02', title: 'Backend Lab', summary: 'Send requests to a real Go API.', topic: 'HTTP & APIs', href: 'https://clifcode-go-backend-lab.vercel.app/', kind: 'backend', external: true, preview: false },
@@ -19,10 +20,17 @@ const experiments = [
     </header>
     <div class="lab-grid">
       {experiments.map(lab => (
-        <a class:list={['lab-card', lab.kind]} href={lab.href} target={lab.kind === "waiting" ? undefined : "_blank"} rel={lab.kind === "waiting" ? undefined : "noopener noreferrer"} aria-label={`${lab.title}${lab.preview ? " (preview)" : ""}${lab.kind === "waiting" ? "" : " — opens in a new tab"}`}>
+        <a class:list={['lab-card', lab.kind]} href={lab.href} target={["waiting","press"].includes(lab.kind) ? undefined : "_blank"} rel={["waiting","press"].includes(lab.kind) ? undefined : "noopener noreferrer"} aria-label={`${lab.title}${lab.preview ? " (preview)" : ""}${["waiting","press"].includes(lab.kind) ? "" : " — opens in a new tab"}`}>
           <div class="lab-art" aria-hidden="true">
-            <div class="art-meta"><span>LAB / {lab.number}</span><span>{lab.preview ? 'PREVIEW' : lab.kind === 'waiting' ? 'GGDS' : ['benchmark','migration'].includes(lab.kind) ? 'PHP / GO' : 'GO'}</span></div>
-            {lab.kind === 'waiting' ? (
+            <div class="art-meta"><span>LAB / {lab.number}</span><span>{lab.preview ? 'PREVIEW' : ['waiting','press'].includes(lab.kind) ? 'GGDS' : ['benchmark','migration'].includes(lab.kind) ? 'PHP / GO' : 'GO'}</span></div>
+            {lab.kind === 'press' ? (
+              <svg viewBox="0 0 280 112" fill="none">
+                <circle cx="206" cy="48" r="34" fill="#faaf3b"/><path d="M40 71 192 57v33L40 106z" fill="#faaf3b"/>
+                <path d="m34 60 158-15 46 17-9 11-40-14-154 17z" fill="#c52628"/>
+                <path d="m61 79 106-10v23L61 103z" fill="#c52628"/><path d="M78 79v22m24-25v22m23-24v21m22-24v21" stroke="#702722"/>
+                <path d="M13 104 269 78M0 21q145 43 280 1M0 26q143 44 280 1" stroke="#e5d4a7" stroke-opacity=".55"/>
+              </svg>
+            ) : lab.kind === 'waiting' ? (
               <svg viewBox="0 0 280 112" fill="none">
                 <path d="M12 92h256m-206 0V41c0-14 9-24 24-24h10m0 0h18l7 10H96z" stroke="#faaf3b" stroke-width="2"/>
                 <circle cx="104" cy="25" r="18" stroke="#faaf3b" stroke-opacity=".45" stroke-dasharray="3 4"/>
@@ -68,6 +76,6 @@ const experiments = [
   </section>
 </BaseLayout>
 <style>
-.experiments{padding:42px 0 58px}.lab-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:24px}.lab-heading h2{font-size:clamp(1.65rem,4vw,2.3rem);letter-spacing:-.045em;line-height:1.1;margin:0}.lab-heading p{margin:8px 0 0;color:var(--muted);font-size:.95rem;line-height:1.4}.lab-count{font: .75rem ui-monospace,monospace;white-space:nowrap;color:var(--muted);padding-bottom:4px}.lab-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.lab-card{display:block;overflow:hidden;border:1px solid var(--rule);border-radius:14px;color:var(--text);min-width:0;text-decoration:none;transition:border-color .15s,transform .15s}.lab-card:hover{text-decoration:none;border-color:var(--link);transform:translateY(-2px)}.lab-card:focus-visible{outline:2px solid var(--link);outline-offset:3px}.lab-art{background:#163630;color:#d5e8da;padding:13px 14px 9px}.lab-card.waiting .lab-art{background:#183f2c}.lab-card.backend .lab-art{background:#142726}.lab-card.benchmark .lab-art{background:#263344;color:#e2e9f1}.lab-card.stress .lab-art{background:#142726;color:#d5e8da}.art-meta{display:flex;justify-content:space-between;gap:6px;font: .62rem ui-monospace,monospace;letter-spacing:.08em;opacity:.85}.lab-art svg{width:100%;display:block;margin-top:13px;max-height:124px}.lab-body{padding:15px 16px 18px}.lab-topic{font-size:.72rem;color:var(--muted)}.lab-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:5px 0}.lab-title h3{margin:0;font-size:1.35rem;line-height:1.2;letter-spacing:-.035em}.lab-title span{color:var(--link);font-size:1.1rem}.lab-body p{margin:0;color:var(--muted);font-size:.86rem;line-height:1.45}
+.experiments{padding:42px 0 58px}.lab-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:24px}.lab-heading h2{font-size:clamp(1.65rem,4vw,2.3rem);letter-spacing:-.045em;line-height:1.1;margin:0}.lab-heading p{margin:8px 0 0;color:var(--muted);font-size:.95rem;line-height:1.4}.lab-count{font: .75rem ui-monospace,monospace;white-space:nowrap;color:var(--muted);padding-bottom:4px}.lab-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.lab-card{display:block;overflow:hidden;border:1px solid var(--rule);border-radius:14px;color:var(--text);min-width:0;text-decoration:none;transition:border-color .15s,transform .15s}.lab-card:hover{text-decoration:none;border-color:var(--link);transform:translateY(-2px)}.lab-card:focus-visible{outline:2px solid var(--link);outline-offset:3px}.lab-art{background:#163630;color:#d5e8da;padding:13px 14px 9px}.lab-card.waiting .lab-art,.lab-card.press .lab-art{background:#183f2c}.lab-card.backend .lab-art{background:#142726}.lab-card.benchmark .lab-art{background:#263344;color:#e2e9f1}.lab-card.stress .lab-art{background:#142726;color:#d5e8da}.art-meta{display:flex;justify-content:space-between;gap:6px;font: .62rem ui-monospace,monospace;letter-spacing:.08em;opacity:.85}.lab-art svg{width:100%;display:block;margin-top:13px;max-height:124px}.lab-body{padding:15px 16px 18px}.lab-topic{font-size:.72rem;color:var(--muted)}.lab-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:5px 0}.lab-title h3{margin:0;font-size:1.35rem;line-height:1.2;letter-spacing:-.035em}.lab-title span{color:var(--link);font-size:1.1rem}.lab-body p{margin:0;color:var(--muted);font-size:.86rem;line-height:1.45}
 @media(max-width:760px){.lab-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:500px){.experiments{padding:30px 0 44px}.lab-grid{grid-template-columns:1fr;gap:12px}.lab-heading{margin-bottom:18px}.lab-art{padding:12px 15px 8px}.lab-art svg{max-height:104px}.lab-body{padding:12px 15px 15px}.lab-title h3{font-size:1.22rem}}@media(prefers-reduced-motion:reduce){.lab-card{transition:none}.lab-card:hover{transform:none}}
 </style>
