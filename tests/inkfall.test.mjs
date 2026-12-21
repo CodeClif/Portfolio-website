@@ -77,3 +77,16 @@ test('the original island retains its silhouette with varied roofs and stepped t
   assert.match(island,/A terraced hillside city above emerald water/);
   assert.match(island,/viewBox="0 0 760 650"/);
 });
+
+
+test('the central block has a market hall and planted roof and still responds to all inks',()=>{
+  const original=createWorld(), html=renderIsland(original);
+  assert.match(html,/data-market-hall/);
+  assert.match(html,/data-roof-courtyard/);
+  const raised=editWorld(original,'raise',7,8);
+  const grown=editWorld(raised,'grow',8,8);
+  assert.match(renderIsland(raised),/data-market-hall/);
+  assert.match(renderIsland(grown),/data-roof-courtyard/);
+  assert.notEqual(renderIsland(original),renderIsland(editWorld(original,'sun',1,6)));
+  assert.deepEqual(decodeCity(encodeCity(grown)),grown);
+});
