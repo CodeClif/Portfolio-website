@@ -19,6 +19,10 @@ test('three inks and three scenes produce nine self-contained posters', () => {
   }
   assert.equal(posters.size,9);
 });
+test('on-screen preview removes the caption mat without cropping the exported poster',()=>{
+  assert.match(renderPoster(0,'gold',{preview:true}), /viewBox="0 0 640 760"/);
+  assert.match(renderPoster(0,'gold'), /viewBox="0 0 640 820"/);
+});
 test('next and previous wrap around',()=>{
   assert.equal(rotateScene(0,-1),2);
   assert.equal(rotateScene(2,1),0);

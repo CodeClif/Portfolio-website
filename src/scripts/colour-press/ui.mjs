@@ -9,8 +9,7 @@ function loadImage(url) {
   });
 }
 
-async function downloadPoster(svg, name) {
-  const xml = new XMLSerializer().serializeToString(svg);
+async function downloadPoster(xml, name) {
   const source = URL.createObjectURL(new Blob([xml],{type:'image/svg+xml;charset=utf-8'}));
   try {
     const image = await loadImage(source);
@@ -45,7 +44,8 @@ export function setupColourPress(root) {
   function paint() {
     el('error').hidden = true;
     el('download-note').textContent = 'PNG · 1280 × 1640';
-    el('poster').innerHTML = renderPoster(index,ink);
+    root.dataset.interaction = 'true';
+    el('poster').innerHTML = renderPoster(index,ink,{preview:true});
     root.dataset.ink = ink;
     el('index').textContent = String(index+1).padStart(2,'0');
     el('name').textContent = scenes[index].title;
@@ -80,15 +80,16 @@ export function setupColourPress(root) {
     start=undefined;
     if (Math.abs(dx)>48 && Math.abs(dx)>Math.abs(dy)*1.35) move(dx<0 ? 1 : -1);
   });
+  const savePrompt = el('save-label').innerHTML;
   save.addEventListener('click',async () => {
     if (saving) return;
     saving=true;
     el('error').hidden=true;
     save.setAttribute('aria-busy','true');
     save.setAttribute('aria-disabled','true');
-    el('save-label').textContent='Preparing poster…';
+    el('save-label').textContent='Saving…';
     try {
-      await downloadPoster(el('poster').querySelector('svg'),`clifcode-${scenes[index].slug}-${ink}.png`);
+      await downloadPoster(renderPoster(index,ink),`clifcode-${scenes[index].slug}-${ink}.png`);
       el('download-note').textContent='PNG download started';
       el('message').textContent='Poster download started.';
     } catch {
@@ -98,7 +99,7 @@ export function setupColourPress(root) {
       saving=false;
       save.removeAttribute('aria-busy');
       save.removeAttribute('aria-disabled');
-      el('save-label').textContent='Save poster';
+      el('save-label').innerHTML=savePrompt;
     }
   });
   for(const button of [...controls,el('prev'),el('next'),save]) button.disabled=false;
