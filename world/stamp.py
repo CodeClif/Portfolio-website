@@ -3,7 +3,12 @@ Usage: python3 -I stamp.py <dist> <overlay-folder>"""
 import hashlib, sys
 from pathlib import Path
 
+# -I excludes the script directory from sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from startup import prioritize_startup
+
 dist, overlay = Path(sys.argv[1]), Path(sys.argv[2])
+prioritize_startup(dist)
 digest = hashlib.sha256()
 for p in sorted(dist.rglob('*')):
     if p.is_file() and p.name != 'sw.js':

@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "npm run generate:og && astro dev",
-    "build": "npm run test:backend && npm run generate:go && npm run generate:og && astro build && npm run test:game-social",
+    "build": "npm run test:backend && npm run generate:go && npm run generate:og && astro build && npm run test:game-social && npm run test:world",
     "preview": "astro preview",
     "generate:og": "node scripts/generate-og.mjs",
     "ipns:keygen": "node scripts/ipns.mjs keygen",
     "generate:go": "node scripts/build-go-race.mjs",
     "test:backend": "cd experiments/go-backend-lab && go test -race ./...",
-    "test:game-social": "node scripts/check-game-social.mjs"
+    "test:game-social": "node scripts/check-game-social.mjs",
+    "test:world": "node scripts/check-world-startup.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^8.0.2",
