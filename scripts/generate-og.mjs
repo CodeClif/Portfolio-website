@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { renderGameCards } from './render-game-cards.mjs';
+import { renderPoster } from '../src/scripts/colour-press/poster.mjs';
 
 const root = process.cwd();
 const postsDir = path.join(root, 'src/pages/posts');
@@ -152,4 +153,18 @@ await renderPng('waiting-room.png', cardSvg({
   meta: 'EXPERIMENT 06 · INTERACTION DESIGN'
 }));
 await renderGameCards(root, outputDir);
+const pressArt = await sharp(Buffer.from(renderPoster(0,'gold'))).resize({height:590}).png().toBuffer();
+const pressCard = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
+  <path fill="#f6eddb" d="M0 0h1200v630H0z"/>
+  <path stroke="#246644" stroke-width="3" d="M66 80h490M66 535h490"/>
+  <g fill="#20261e" font-family="Georgia,serif" font-weight="700" font-size="109" letter-spacing="-5">
+    <text x="60" y="274">The Colour</text><text x="60" y="385">Press<tspan fill="#c52628">.</tspan></text>
+  </g>
+  <g fill="#246644" font-family="monospace" font-weight="700" font-size="21" letter-spacing="2">
+    <text x="66" y="124">CLIF CODE / EXPERIMENT 07</text>
+    <text x="66" y="490">THREE INKS. THREE CITY SCENES.</text>
+  </g>
+</svg>`);
+await sharp(pressCard).composite([{input:pressArt, left:690, top:20}])
+  .png({palette:true,quality:91,compressionLevel:9}).toFile(path.join(outputDir,'colour-press.png'));
 console.log('Generated post, site and game previews in public/og');

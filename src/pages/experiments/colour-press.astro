@@ -1,0 +1,57 @@
+---
+import '@ggds/css/core.min.css';
+import '@ggds/css/components/button.min.css';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { inks, renderPoster, scenes } from '../../scripts/colour-press/poster.mjs';
+import '../../styles/colour-press.css';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<BaseLayout title="The Colour Press" description="Three inks, three city scenes. Make a poster from the colours of everyday architecture." immersive={true} socialImage={`${base}og/colour-press.png`}>
+  <main class="press" id="colour-press" data-ink="gold">
+    <div class="press-wrap">
+      <header class="press-header">
+        <a href={`${base}experiments/`}>← Clif Code / Experiments</a>
+        <span><i></i> EDITION 07</span>
+      </header>
+      <div class="press-layout">
+        <section class="press-heading" aria-labelledby="press-title">
+          <p class="press-meta">A SMALL PRINT SHOP <span aria-hidden="true">●</span></p>
+          <h1 id="press-title">The Colour<br class="press-break" /> Press<span>.</span></h1>
+          <p class="press-sub">3 inks · 3 city scenes</p>
+        </section>
+        <div class="press-colours" role="group" aria-label="Choose an ink">
+          {Object.entries(inks).map(([key, ink])=>(
+            <button type="button" class="ggds-button ggds-button--secondary press-swatch" style={`--swatch:${ink.hex}`} data-colour={key} aria-pressed={key === 'gold'} disabled>
+              <span aria-hidden="true"></span>{ink.name}
+            </button>
+          ))}
+        </div>
+        <figure class="press-art" id="press-art" tabindex="0" aria-label="Poster preview. Swipe or use left and right arrow keys to change the scene.">
+          <div id="press-poster" set:html={renderPoster(0,'gold')} />
+        </figure>
+        <section class="press-dock" aria-label="Poster tools">
+          <div class="press-plate">
+            <div><p class="press-meta">PLATE <span id="press-index">01</span> / 03</p><h2 id="press-name">{scenes[0].title}</h2></div>
+            <div class="press-pager">
+              <button class="ggds-button ggds-button--secondary" type="button" id="press-prev" aria-label="Previous scene" disabled>←</button>
+              <button class="ggds-button ggds-button--secondary" type="button" id="press-next" aria-label="Next scene" disabled>→</button>
+            </div>
+          </div>
+          <button type="button" class="ggds-button press-save" id="press-save" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>
+            <span id="press-save-label">Save poster</span>
+          </button>
+          <p class="press-download-note" id="press-download-note">PNG · 1280 × 1640</p>
+          <p id="press-message" class="press-visually-hidden" role="status"></p>
+          <p class="press-error" id="press-error" hidden>Couldn’t make the image. Try saving again.</p>
+          <noscript><p>Enable JavaScript to swap inks, change scenes, or save this poster.</p></noscript>
+        </section>
+      </div>
+      <footer class="press-credit"><span>Original artwork by Clif Code. Ghana-inspired scenes, not real places.</span> <span>Colour study: Alex Cristache · Controls inspired by <a href="https://x.com/qrsyth">Sena Quashie</a> and <a href="https://github.com/ghana-gds/ggds">GGDS</a>.</span></footer>
+    </div>
+  </main>
+  <script>
+    import { setupColourPress } from '../../scripts/colour-press/ui.mjs';
+    setupColourPress(document.getElementById('colour-press'));
+  </script>
+</BaseLayout>
