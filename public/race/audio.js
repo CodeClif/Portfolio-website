@@ -157,6 +157,7 @@ export function hear(e,me){
  if(e.k==='boom'||e.k==='wreck'){hiss(t,1.3,1500,60,.75*v);tone(t,.6,95,28,.7*v)}
  if(e.k==='burst'||e.k==='burn')hiss(t,.6,2600,200,.4*v)
  if(e.k==='fire')hiss(t,.5,500,3200,.34*v,'bandpass')
+ if(e.k==='crunch'){const g=v*clamp(e.v/7,.25,1);tone(t,.24,92,34,.95*g);hiss(t,.2,3200,260,.75*g);hiss(t+.05,.5,1800,700,.25*g,'bandpass');for(const f of [236,391,612,1007,1690])tone(t+random()*.03,.16+random()*.2,f*(.9+random()*.2),f*.86,.11*g)}
  if(e.k==='hit'){hiss(t,.14,4200,600,.5*v);tone(t,.2,130,46,.7*v,'triangle');for(const [f,l,g] of [[412,.22,.13],[683,.17,.11],[1130,.13,.08],[1874,.09,.06],[2790,.07,.04]])tone(t,l,f*(.94+random()*.12),f*.93,g*v)}
  if(e.k==='skid')hiss(t,.6,1500,900,.25*v,'bandpass')
  if(e.k==='splash'){hiss(t,.75,3600,420,.5*v);hiss(t+.05,.4,1100,180,.35*v)}

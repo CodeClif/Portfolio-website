@@ -33,7 +33,7 @@ function duel(gap,item){
  assert(seen.has('fire')&&seen.has('burn'));assert(b.health<.8);assert.equal(b.burn,0);assert(b.v>34,'recovers')}
 {const {w,cars:[a,b]}=duel(22,FIRE);b.health=.2;let wrecked=0,peak=0
  for(let n=0;n<6/step;n++){update([a,b],{a:{fire:n<4}},n*step,step,w);if(b.wreck){wrecked+=step;peak=Math.max(peak,Math.abs(b.flip))}w.events=[]}
- assert(wrecked>1.6&&wrecked<2);assert(peak>5);assert.equal(b.flip,0);assert.equal(a.wrecks,1);assert(b.v>30)}
+ assert(wrecked>2.3&&wrecked<2.7);assert(peak>1.2);assert.equal(b.flip,0);assert.equal(a.wrecks,1);assert(b.v>30)}
 {const {w,cars:[a,b]}=duel(22,FIRE);b.shield=6
  for(let n=0;n<2/step;n++)update([a,b],{a:{fire:n<4}},n*step,step,w)
  assert.equal(b.health,1);assert(b.shield<3)}
@@ -77,6 +77,11 @@ for(const [item,gap,mark] of [[TORNADO,40,'lift'],[SHOCK,6,'shock'],[STORM,30,'z
 {const {w,cars:[a,b]}=duel(12,0);const got=[];for(let n=0;n<2/step;n++){a.x=b.x;a.z=Math.min(a.z,b.z-8);update([a,b],{},20+n*step,step,w);got.push(...w.events.map(e=>e.k));w.events=[]}assert(got.includes('draft'))}
 for(const steer of [0,1]){newWorld(0);const w=newWorld(0),[a]=grid([{id:'a'}]);w.boxes=[];w.hazards=[];a.z=560;a.v=52;a.y=hill(560);const got=[];let held=0
  for(let n=0;n<5/step;n++){const up=a.air>.1;held=up?held+step:0;update([a],{a:{brake:up&&held<.8,steer:up&&held<.8?steer:-a.x*.2}},20+n*step,step,w);got.push(...w.events.map(e=>e.k+(e.way??'')));w.events=[]}console.log('stunt',got.join());assert(got.includes('stunt'+(steer?0:1)));assert(!a.loop&&!a.flip)}
+// A wreck is heavy: it stays low, never sinks, loses its spin and is still before it returns.
+for(let k=0;k<12;k++){const w=newWorld(k%3),[a]=grid([{id:'a',car:k%5}]);w.boxes=[];w.hazards=[];a.z=420+k*37;a.v=20+k*3;a.y=hill(a.z);a.x=(k%5-2)*2;a.health=.01
+ const {x,z}=a;w.mines.push({n:1,x:x+(k%2?1:-1),z:z+a.v*.02,arm:0,by:'q'});let top=0,low=9,start=0,still=9,peak=0
+ for(let n=0;n<4/step;n++){update([a],{},20+n*step,step,w);w.events=[];if(a.wreck){start||=a.z;top=Math.max(top,a.y-hill(a.z));low=Math.min(low,a.y-hill(a.z));peak=Math.max(peak,Math.abs(a.fr)+Math.abs(a.lr));if(a.wreck<.4)still=Math.abs(a.fr)+Math.abs(a.lr)}assert(finite(a))}
+ assert(start,'was wrecked');assert(!a.wreck&&!a.flip&&!a.loop);if(k<4)console.log('wreck height',top.toFixed(1),'spin',peak.toFixed(1),'to',still.toFixed(2));assert(top<4.2&&low>-1.2&&still<1.6)}
 // Every car reaches its own speed on the level, works up through its gears and gains from boost.
 garage.forEach((c,car)=>{newWorld(1);const [a]=grid([{id:'a',car,kit:[2,2,1]}]);let hundred=0,cruise=0,peak=0,shifts=0,gear=0
  for(let n=0;n<26/step;n++){a.x=0;a.vx=0;const boost=n*step>20;update([a],{a:{boost}},n*step);a.fuel=1;if(a.gear!==gear){shifts++;gear=a.gear};if(!hundred&&a.v>27.78)hundred=n*step;if(!boost)cruise=Math.max(cruise,a.v);peak=Math.max(peak,a.v);assert(a.rpm>0&&a.rpm<1.06)}

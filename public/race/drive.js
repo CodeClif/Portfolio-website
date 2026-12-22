@@ -1,4 +1,4 @@
-import {draw,resetView,setTrack,setView,views,setQuality} from './scene.js'
+import {draw,warm,resetView,setTrack,setView,views,setQuality} from './scene.js'
 import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
@@ -345,5 +345,5 @@ using=setQuality(wanted,now=>{using=now;segments()});segments()
 const invite=new URLSearchParams(location.hash.slice(1)).get('join')
 show(invite?'multi':'home')
 if(invite){$('#code').value=invite.slice(0,8);status('You have an invite. Enter a name and tap Join. Drivers connect directly.')}
-draw(0,0,preview,'me',true);$('#boot').hidden=true
+draw(0,0,preview,'me',true);warm();draw(0,0,preview,'me',true);$('#boot').hidden=true
 requestAnimationFrame(frame)
