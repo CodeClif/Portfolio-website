@@ -33,7 +33,7 @@ function duel(gap,item){
  assert(seen.has('fire')&&seen.has('burn'));assert(b.health<.8);assert.equal(b.burn,0);assert(b.v>24,'recovers')}
 {const {w,cars:[a,b]}=duel(22,FIRE);b.health=.2;let wrecked=0,peak=0
  for(let n=0;n<6/step;n++){update([a,b],{a:{fire:n<4}},n*step,step,w);if(b.wreck){wrecked+=step;peak=Math.max(peak,Math.abs(b.flip))}w.events=[]}
- assert(wrecked>1.9&&wrecked<2.3);assert(peak>5);assert.equal(b.flip,0);assert.equal(a.wrecks,1);assert(b.v>20)}
+ assert(wrecked>1.6&&wrecked<2);assert(peak>5);assert.equal(b.flip,0);assert.equal(a.wrecks,1);assert(b.v>20)}
 {const {w,cars:[a,b]}=duel(22,FIRE);b.shield=6
  for(let n=0;n<2/step;n++)update([a,b],{a:{fire:n<4}},n*step,step,w)
  assert.equal(b.health,1);assert(b.shield<3)}

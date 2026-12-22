@@ -15,11 +15,13 @@ preview[1].z=10;preview[2].z=16
 let world=null,course=trackId(+read('track')),shoot=false,beeps=0
 let cars=preview,me='me',elapsed=0,carry=0,last=0,nextInput=0,toastTimer,deadline,latest=0
 const keys={},touches=new Map()
+let steering=0,padId=null
+const eased=x=>Math.sign(x)*Math.abs(x)**1.25
 function input(){
  const down=(type,...codes)=>[...touches.values()].includes(type)||codes.some(c=>keys[c])
- return {steer:+down('right','ArrowRight','KeyD')-down('left','ArrowLeft','KeyA'),brake:down('brake','ArrowDown','KeyS'),boost:down('boost','Space','ArrowUp','KeyW'),fire:shoot||down('fire','KeyF','Enter')}
+ return {steer:padId!==null?eased(steering):+down('right','ArrowRight','KeyD')-down('left','ArrowLeft','KeyA'),brake:down('brake','ArrowDown','KeyS'),boost:down('boost','Space','ArrowUp','KeyW'),fire:shoot||down('fire','KeyF','Enter')}
 }
-function clear(){touches.clear();for(let key in keys)keys[key]=false;document.querySelectorAll('.on[data-input]').forEach(b=>b.classList.remove('on'))}
+function clear(){touches.clear();padId=null;steering=0;$('#pad').classList.remove('on');$('#pad').style.setProperty('--steer',0);for(let key in keys)keys[key]=false;document.querySelectorAll('.on[data-input]').forEach(b=>b.classList.remove('on'))}
 function show(page){
  screen=page;document.body.dataset.screen=page;clear()
  document.querySelectorAll('section').forEach(el=>el.hidden=el.id!==page)
@@ -28,7 +30,6 @@ function show(page){
  $('#leave').hidden=!room
  $('#exit').hidden=!!room||page==='race'
  $('#mic').hidden=$('#listen').hidden=!room
- set('#parts',kit.join(' / '))
  if(page==='home'||page==='lobby'){world=null;resetView();showTrack()}
  if(page!=='race')sound.drive()
 }
@@ -73,7 +74,7 @@ function launch(gridCars,id,n){
  course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
  resetView();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
  show('race')
- set('#tip',matchMedia('(pointer:coarse)').matches?'Gas is automatic · Drive through a crate to arm up':'A / D steer · S drift · Space boost · F fire')
+ set('#tip',matchMedia('(pointer:coarse)').matches?'Slide your thumb to steer · gas is automatic':'A / D steer · S drift · Space boost · F fire')
 }
 function solo(){
  launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0',course)
@@ -170,16 +171,31 @@ onkeyup=e=>keys[e.code]=false
 onblur=()=>{clear();if(screen==='race'&&!room)show('paused')}
 onpagehide=()=>{if(room)home()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&room&&$('#mic').classList.contains('on'))room.voice()})
-for(let b of document.querySelectorAll('[data-input]')){
- b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touches.set(e.pointerId,b.dataset.input);b.classList.add('on');if(b.dataset.input==='fire')shoot=true}
- // One thumb can slide between left and right without lifting.
- if(['left','right'].includes(b.dataset.input))b.onpointermove=e=>{
-  if(!touches.has(e.pointerId))return
-  const [l,rt]=['left','right'].map(k=>$('[data-input='+k+']')),mid=(l.getBoundingClientRect().right+rt.getBoundingClientRect().left)/2,side=e.clientX<mid?'left':'right'
-  touches.set(e.pointerId,side);l.classList.toggle('on',side==='left');rt.classList.toggle('on',side==='right')
- }
- b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{touches.delete(e.pointerId);b.classList.remove('on');for(const k of ['left','right'])if(![...touches.values()].includes(k))$('[data-input='+k+']').classList.remove('on')}
+// Safari starts text selection, callouts and zoom on a long press; a game must refuse all of them.
+const typing=e=>e.target.closest?.('input')
+for(const type of ['selectstart','contextmenu','dragstart','gesturestart','dblclick'])document.addEventListener(type,e=>{if(!typing(e))e.preventDefault()})
+$('#hud').addEventListener('touchstart',e=>e.preventDefault(),{passive:false})
+document.addEventListener('touchmove',e=>{if(screen==='race')e.preventDefault()},{passive:false})
+// Analogue steering: put a thumb anywhere on the pad and slide.
+const pad=$('#pad')
+function steerTo(e){
+ const r=pad.getBoundingClientRect(),reach=r.width/2-r.height/2
+ steering=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/(reach*.86)))
+ pad.style.setProperty('--steer',steering*reach)
 }
+pad.onpointerdown=e=>{e.preventDefault();if(padId!==null)return;padId=e.pointerId;try{pad.setPointerCapture(padId)}catch{};pad.classList.add('on');steerTo(e)}
+pad.onpointermove=e=>{if(e.pointerId===padId)steerTo(e)}
+for(let b of document.querySelectorAll('[data-input]'))b.onpointerdown=e=>{
+ e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}
+ touches.set(e.pointerId,b.dataset.input);b.classList.add('on');if(b.dataset.input==='fire')shoot=true;navigator.vibrate?.(8)
+}
+// Release at the window, so a control can never stay pressed after the finger has gone.
+function release(id){
+ if(id===padId){padId=null;steering=0;pad.classList.remove('on');pad.style.setProperty('--steer',0)}
+ if(touches.delete(id))for(const b of document.querySelectorAll('[data-input].on'))if(![...touches.values()].includes(b.dataset.input))b.classList.remove('on')
+}
+addEventListener('pointerup',e=>release(e.pointerId));addEventListener('pointercancel',e=>release(e.pointerId))
+addEventListener('touchend',e=>{if(!e.touches.length&&screen==='race'){for(const id of [...touches.keys(),padId])if(id!==null)release(id)}})
 function play(dt,now){
  if(room){
   const mine=cars.find(c=>c.id===me),held=input()
@@ -225,16 +241,16 @@ function play(dt,now){
  set('#rounds',mine.rounds>1?String(mine.rounds):'')
  $('#health div').style.width=mine.health*100+'%';$('#health').classList.toggle('low',mine.health<.4)
  const ahead=cars.filter(a=>a!==mine&&(a.done?(!mine.done||a.done<mine.done):!mine.done&&(a.goal?a.goal.z:a.z)>(mine.goal?mine.goal.z:mine.z))).length
- set('#position',(ahead+1)+' / '+cars.length)
+ set('#position b',String(ahead+1));set('#position span','/'+cars.length)
  set('#count',mine.done?'Finished':elapsed<0?String(Math.ceil(-elapsed)):elapsed<.6?'GO':'')
  $('#tip').hidden=elapsed>1.2&&!mine.done
  if(mine.done)set('#tip','Waiting for the remaining drivers')
  $('#line div').style.width=Math.min(100,mine.z/finish*100)+'%'
  const value=Math.round(mine.v*3.6)
  if($('#speed').dataset.v!==String(value)){
-  $('#speed').dataset.v=value;$('#speed').innerHTML=value+'<small>KM/H</small>'
+  $('#speed').dataset.v=value;set('#speed b',String(value))
  }
- $('#controls').style.setProperty('--fuel',mine.fuel*100+'%')
+ $('#acts').style.setProperty('--fuel',mine.fuel*100+'%')
 }
 function frame(now){
  let dt=Math.min(.22,(now-last)*.001);last=now

@@ -103,11 +103,13 @@ function spinOut(a,t,dir){if(!a.spin){a.spin=t;a.spinDir=dir||1}}
 // Every hit goes through here: shield first, then health, then a wreck.
 function hurt(w,a,amount,by){
  if(a.ghost>0||a.wreck>0||a.done)return false
+ if(!a.bot&&w.bots?.has(by))amount*=.55
+ if(a.burn>.6)amount*=.6
  if(a.shield>0){a.shield=max(0,a.shield-2.2);say(w,'block',a);return false}
  a.health-=amount
  if(by&&by!==a.id)a.by=by
  if(a.health<=0){
-  a.health=0;a.wreck=2.1;a.burn=a.spin=a.slick=0;a.vy=max(a.vy,0)+7.5;a.spinDir=a.vx<0?-1:1
+  a.health=0;a.wreck=1.8;a.burn=a.spin=a.slick=0;a.vy=max(a.vy,0)+7.5;a.spinDir=a.vx<0?-1:1
   a.item=a.rounds=0;say(w,'wreck',a,{by:a.by})
   return true
  }
@@ -132,6 +134,7 @@ function think(a,cars,w,time,curve){
    if(a.item===FIRE&&dz>6&&dz<42&&dx<2.4&&sin(time*2.1+a.i*2)>.35)fire=true
    if(a.item===MINE&&dz<-5&&dz>-17&&dx<2.6)fire=true
   }
+  if(time<9)fire=false
   if(a.item===SHIELD&&(a.health<.75||a.burn))fire=true
   if(a.item===NITRO&&abs(curve)<.004)fire=true
  }
@@ -140,7 +143,8 @@ function think(a,cars,w,time,curve){
  return {steer:clamp((aim-a.x)*.28+curve*10,-1,1),boost:a.z>65*a.i&&((time+a.i*2)%11)<1.35,fire}
 }
 export function update(cars,controls,time,dt=step,w=null){
- if(w)useTrack(w.track)
+ if(w){useTrack(w.track);if(!w.bots)w.bots=new Set(cars.filter(a=>a.bot).map(a=>a.id))}
+ const people=cars.filter(a=>!a.bot&&!a.done),pace=people.length?people.reduce((s,a)=>s+a.z,0)/people.length:null
  for(const a of cars){
   if(a.done)continue
   const [engine,grip]=a.kit
@@ -149,30 +153,30 @@ export function update(cars,controls,time,dt=step,w=null){
   if(!a.wreck)a.health=min(1,a.health+dt*.022)
   if(a.wreck>0){
    a.wreck-=dt;a.v*=exp(-1.5*dt);a.vx*=exp(-2*dt);a.power=a.drift=false;a.turn*=.98
-   if(a.wreck>.9)a.flip+=a.spinDir*dt*Math.PI*2/1.2
-   if(a.wreck<=0)Object.assign(a,{wreck:0,flip:0,yaw:0,health:1,ghost:2.4,x:0,vx:0,v:15,y:hill(a.z)+.4,vy:0,pitch:0,roll:0,wp:0,wr:0,by:null})
+   if(a.wreck>.8)a.flip+=a.spinDir*dt*Math.PI*2/1
+   if(a.wreck<=0)Object.assign(a,{wreck:0,flip:0,yaw:0,health:1,ghost:2.4,x:0,vx:0,v:24,y:hill(a.z)+.4,vy:0,pitch:0,roll:0,wp:0,wr:0,by:null})
   }
   const input=a.wreck?{}:a.bot?think(a,cars,w,time,curve):controls[a.id]||{}
   const lost=a.spin>0||a.wreck>0
   const steer=lost?0:clamp((+input.steer||0)+(a.burn?.42*sin(time*13+a.i):0),-1,1)
-  a.turn+=(steer-a.turn)*dt*8
+  a.turn+=(steer-a.turn)*dt*11
   let prev=a.v,last=a.vx
   a.drift=!lost&&!!input.brake&&abs(a.turn)>.35&&a.v>14&&a.grounded
   a.power=!lost&&!!input.boost&&(!input.brake||a.drift)&&a.fuel>.004&&a.grounded
   a.fuel=clamp(a.fuel+dt*(a.power?-.30:a.drift?.24:input.boost?0:.049),0,1)
   if(a.grounded&&!a.wreck){
    const edge=clamp((abs(a.x)-5.45)/1.55,0,1.6)
-   const target=(a.bot?31.6+a.i*.45:31.9+engine*1.35)+(a.power?11:0)-(a.burn?9:0)-(1-a.health)*3
-   let accel=(10+engine*1.1)*(1-(a.v/target)**2)+(a.power?6:0)-edge*a.v*.41
+   const target=(a.bot?36.4+a.i*.4+(pace===null?0:clamp((pace-a.z)*.07,-4.5,4)):36.6+engine*1.35)+(a.power?14:0)-(a.burn?9:0)-(1-a.health)*3
+   let accel=(12.5+engine*1.1)*(1-(a.v/target)**2)+(a.power?10:0)-edge*a.v*.41
    accel-=abs(a.turn)*a.v*(a.drift?.13:.078)+9.81*sin(a.pitch)
    if(a.spin)accel=-15
    else if(input.brake&&!a.drift)accel=-18
    a.v=clamp(a.v+accel*dt,0,max(a.v,target+4))
    const loose=a.slick||a.spin?.22:1
-   const maxGrip=(14+grip*3.1)*(a.drift?1.22:1)*loose
+   const maxGrip=(20+grip*3.4)*(a.drift?1.22:1)*loose
    const required=curve*a.v*a.v
-   const yaw=(a.turn*min(a.v*.53,10)*(a.drift?1.3:1)-a.vx)*(3+grip*.43)*(a.drift?.72:1)*loose
-   a.vx+=dt*(clamp(yaw+required*.56,-maxGrip,maxGrip)-required*(a.spin?.3:1)+gust(a.z,time))
+   const yaw=(a.turn*min(a.v*.53,11.5)*(a.drift?1.32:1)-a.vx)*(4+grip*.5)*(a.drift?.72:1)*loose
+   a.vx+=dt*(clamp(yaw+required*.74,-maxGrip,maxGrip)-required*(a.spin?.3:1)+gust(a.z,time))
    a.wr+=dt*(a.vx-last)/dt*.31
    a.wp+=dt*(a.v-prev)/dt*.29
   }
@@ -217,7 +221,7 @@ export function update(cars,controls,time,dt=step,w=null){
    if(a.item===FIRE){w.shots.push({n:w.serial++,x:a.x,z:a.z+3,y:a.y+.9,v:a.v+36,vx:a.vx*.25,life:1.5,by:a.id});say(w,'fire',a)}
    if(a.item===MINE){w.mines.push({n:w.serial++,x:a.x,z:a.z-3.4,arm:.35,by:a.id});say(w,'drop',a)}
    if(a.item===SHIELD){a.shield=6;a.burn=0;say(w,'shield',a)}
-   if(a.item===NITRO){a.fuel=1;a.v=min(a.v+13,50);say(w,'nitro',a)}
+   if(a.item===NITRO){a.fuel=1;a.v=min(a.v+15,58);say(w,'nitro',a)}
    if(a.rounds<=0)a.item=0
   }
  }

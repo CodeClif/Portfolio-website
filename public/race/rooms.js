@@ -67,7 +67,7 @@ export async function connect(invite,profile,emit){
   calls.get(c.peer)?.close();calls.delete(c.peer);drop(c.peer);roster()
  }
  function control(pid,m){
-  if(phase==='race')inputs[pid]={steer:m.steer===1?1:m.steer===-1?-1:0,brake:m.brake===true,boost:m.boost===true,fire:m.fire===true||(inputs[pid]?.fire??false),at:elapsed}
+  if(phase==='race')inputs[pid]={steer:Math.max(-1,Math.min(1,+m.steer||0)),brake:m.brake===true,boost:m.boost===true,fire:m.fire===true||(inputs[pid]?.fire??false),at:elapsed}
  }
  function attach(c){
   if(!c)return fail('Connection failed.')

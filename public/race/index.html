@@ -5,22 +5,21 @@
 <link rel=stylesheet href="./race.css">
 </head><body data-screen="home">
 <canvas aria-label="Redline desert race"></canvas><div id="shade"></div>
-<header><a href="../fun/" id="exit">‹　Fun</a><div class="row">
+<header><a href="../fun/" id="exit" aria-label="Back to Fun">‹</a><div class="row">
 <button id="mic" hidden>Mic off</button><button id="listen" hidden>Voice on</button>
-<button id="pause" hidden>Pause</button><button id="leave" hidden>Leave</button></div></header>
+<button id="leave" hidden>Leave</button><button id="pause" aria-label="Pause" hidden><svg viewBox="0 0 24 24"><path d="M7 4h3.500v16H7zM13.500 4H17v16h-3.500z"/></svg></button></div></header>
 <main>
 <section id="home">
-<div class="title"><div class="kicker"><i></i> DUST RUN</div><h1>RED<span>LINE</span></h1></div>
+<div class="title"><h1>RED<span>LINE</span></h1></div>
 <div class="actions">
 <div class="track"><button aria-label="Previous track">‹</button><div><b></b><small></small></div><button aria-label="Next track">›</button></div>
-<button class="gold" id="solo">Solo race <span>→</span></button>
-<button id="friends">Race friends <span>2–4</span></button>
-<button id="garage">Garage <span id="parts"></span></button>
+<button class="gold" id="solo">Race</button>
+<div class="row pair"><button id="friends">Friends</button><button id="garage">Garage</button></div>
 </div>
 </section>
-<section class="card" id="tune" hidden><div class="kicker">GARAGE</div><h2>Tune your car</h2>
+<section class="card" id="tune" hidden><h2>Tune your car</h2>
 <p id="points"></p><div id="tuners"></div><button class="gold" id="save">Save setup <span>✓</span></button></section>
-<section class="card" id="multi" hidden><div class="kicker">PRIVATE RACE</div><h2>Race friends</h2>
+<section class="card" id="multi" hidden><h2>Race friends</h2>
 <label>Driver name<input id="name" maxlength=16 placeholder="Driver" autocomplete=off></label>
 <button id="create" class="gold">Create room <span>+</span></button>
 <div class="row"><input id="code" placeholder="Invite code" aria-label="Invite code" autocapitalize="characters" maxlength=10 autocomplete=off spellcheck=false><button id="join">Join</button></div>
@@ -32,18 +31,23 @@
 <div class="track"><button aria-label="Previous track">‹</button><div><b></b><small></small></div><button aria-label="Next track">›</button></div>
 <div id="drivers"></div><p id="waiting"></p><button id="start">Start race</button>
 </section>
-<section class="card" id="result" hidden><div class="kicker">FINISH</div><h2 id="outcome"></h2><div id="times"></div>
+<section class="card" id="result" hidden><h2 id="outcome"></h2><div id="times"></div>
 <p id="record"></p><button id="again" class="gold">Race again</button><button class="back">Main menu</button></section>
 <section class="card" id="paused" hidden><h2>Paused</h2><button class="gold" id="resume">Resume</button><button id="sound"></button><button class="back">Main menu</button></section>
 </main>
 <div id="hud" hidden>
-<div id="position"></div><div id="health"><div></div></div><div id="line"><div></div></div>
+<div id="line"><div></div></div>
+<div id="position"><b></b><span></span><div id="health"><div></div></div></div>
 <div id="count"></div><div id="tip"></div>
-<div id="controls"><div class="row"><button data-input="left" aria-label="Left">‹</button><button data-input="right" aria-label="Right">›</button></div>
-<div id="speed"></div><div class="row"><button data-input="brake">Drift</button><button data-input="boost">Boost</button></div></div>
+<div id="pad" aria-label="Steer: slide left or right"><svg viewBox="0 0 24 24"><path d="M15.500 4 7.500 12l8 8"/></svg><u></u><svg viewBox="0 0 24 24"><path d="m8.500 4 8 8-8 8"/></svg></div>
+<div id="speed"><b></b><small>km/h</small></div>
+<div id="acts">
 <button id="fire" data-input="fire" hidden><svg viewBox="0 0 24 24"><path fill-rule="evenodd"/></svg><b id="rounds"></b></button>
+<button data-input="brake" aria-label="Drift"><svg viewBox="0 0 24 24"><path d="M5 22c0-6 9-5 9-11 0-4-4-4-4-9h3c0 4 4 5 4 9 0 7-9 6-9 11ZM12 22c0-4 7-5 7-11 0-3-2-4-2-9h3c0 4 2 5 2 9 0 7-7 7-7 11Z"/></svg></button>
+<button data-input="boost" aria-label="Boost"><svg viewBox="0 0 24 24"><path d="M3 5l8 7-8 7v-4.500L6 12 3 9.500ZM12 5l9 7-9 7v-4.500l3-2.500-3-2.500Z"/></svg></button>
 </div>
-<div id="toast" hidden role=status></div><div id="boot">LOADING CANYON…</div>
+</div>
+<div id="toast" hidden role=status></div><div id="boot"><b>RED<span>LINE</span></b><u><i></i></u></div>
 <script type=module src="./drive.js"></script>
 <script>window.addEventListener('error',e=>{if(!document.querySelector('#boot').hidden)document.querySelector('#boot').textContent='Cannot load the race. Check WebGL 2 and refresh.'},true)</script>
 </body></html>

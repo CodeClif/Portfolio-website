@@ -70,7 +70,7 @@ wss.on('connection',c=>{
   if(m.type==='mic'){c.player.talking=m.on===true;roster(r)}
   if(m.type==='sound')c.silent=!!m.silent
   if(m.type==='control'&&r.phase==='race'){
-    r.inputs[c.player.id]={steer:m.steer===1?1:m.steer===-1?-1:0,brake:m.brake===true,boost:m.boost===true,fire:m.fire===true||(r.inputs[c.player.id]?.fire??false),at:r.elapsed}
+    r.inputs[c.player.id]={steer:Math.max(-1,Math.min(1,+m.steer||0)),brake:m.brake===true,boost:m.boost===true,fire:m.fire===true||(r.inputs[c.player.id]?.fire??false),at:r.elapsed}
   }
   r.activity=now
  })
