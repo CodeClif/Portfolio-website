@@ -1,5 +1,5 @@
 const serverEndpoint=""
-import {grid,step,update,loadout} from './physics.mjs'
+import {grid,step,update,loadout,newWorld,snapshot,trackId} from './physics.mjs'
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',prefix='clif-redline-v1-'
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('')
 export function valid(s){return s.length===8&&[...s].every(c=>alphabet.includes(c))}
@@ -16,6 +16,7 @@ export async function connect(invite,profile,emit){
  const peer=new Peer(id,{secure:true,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}})
  const links=new Map(),calls=new Map(),incoming=new Map(),audio=new Map()
  let players=[{id,...clean(profile)}],phase='lobby',closed=false,connected=false,stream=null,pending=false,silent=false
+ let world,course=0;const hushed=new Set()
  let cars,inputs,elapsed,deadline,started,next
  const deliver=m=>{if(!closed)emit(m)}
  const send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<36000)c.send(m)}
@@ -38,7 +39,7 @@ export async function connect(invite,profile,emit){
  const timer=setTimeout(()=>fail('Room unreachable. Check the code or try another network.'),22000)
  function roster(){
   clearTimeout(timer);connected=true
-  const m={type:'roster',players,phase}
+  const m={type:'roster',players,phase,track:course}
   if(host)all(m);else deliver(m)
   for(const pid of [...incoming.keys()])if(!players.some(p=>p.id===pid))drop(pid)
   if(stream)for(const p of players)if(p.id!==id&&!calls.has(p.id)){
@@ -51,7 +52,7 @@ export async function connect(invite,profile,emit){
   drop(c.peer);incoming.set(c.peer,c)
   c.on('stream',s=>{
    if(closed||incoming.get(c.peer)!==c)return
-   let a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.srcObject=s;a.muted=silent
+   let a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.srcObject=s;a.muted=silent||hushed.has(c.peer)
    document.body.append(a);audio.set(c.peer,a);a.play().catch(()=>deliver({type:'notice',message:'Tap to enable voice playback.'}))
   })
   c.on('close',()=>{if(incoming.get(c.peer)===c)drop(c.peer)})
@@ -66,7 +67,7 @@ export async function connect(invite,profile,emit){
   calls.get(c.peer)?.close();calls.delete(c.peer);drop(c.peer);roster()
  }
  function control(pid,m){
-  if(phase==='race')inputs[pid]={steer:m.steer===1?1:m.steer===-1?-1:0,brake:m.brake===true,boost:m.boost===true,at:elapsed}
+  if(phase==='race')inputs[pid]={steer:m.steer===1?1:m.steer===-1?-1:0,brake:m.brake===true,boost:m.boost===true,fire:m.fire===true||(inputs[pid]?.fire??false),at:elapsed}
  }
  function attach(c){
   if(!c)return fail('Connection failed.')
@@ -91,7 +92,7 @@ export async function connect(invite,profile,emit){
    }else{
     if(m.type==='reject')return fail(String(m.message).slice(0,80))
     if(m.type==='roster'&&Array.isArray(m.players)&&m.players.length<=4&&m.players.some(p=>p.id===id)){
-     joined=true;phase=m.phase;players=m.players.map(p=>({id:p.id,...clean(p)}));roster()
+     joined=true;phase=m.phase;course=trackId(m.track);players=m.players.map(p=>({id:p.id,...clean(p)}));roster()
     }
     if(joined&&['frame','results','start'].includes(m.type)){
      if(m.type==='start')phase='race'
@@ -115,29 +116,33 @@ export async function connect(invite,profile,emit){
  }},3000)
  function start(){
   if(!host||players.length<2||phase!=='lobby')return
-  phase='race';started=performance.now();next=elapsed=-3;deadline=90;inputs={};cars=grid(players)
-  all({type:'start',cars:structuredClone(cars)})
+  phase='race';started=performance.now();next=elapsed=-3;deadline=150;inputs={};world=newWorld(course);cars=grid(players)
+  all({type:'start',track:course,cars:structuredClone(cars)})
  }
  const clock=setInterval(()=>{
   if(!host||phase!=='race')return
   const t=(performance.now()-started)/1000-3
   for(let a of cars)if(elapsed-inputs[a.id]?.at>.65)delete inputs[a.id]
   for(let i=0;i<72&&elapsed+step<=t;i++){
-   if(elapsed>=0)update(cars,inputs,elapsed)
+   if(elapsed>=0){update(cars,inputs,elapsed,step,world);for(const k in inputs)inputs[k].fire=false}
    elapsed+=step
   }
-  if(cars.some(a=>a.done))deadline=Math.min(deadline,elapsed+15)
+  if(cars.some(a=>a.done))deadline=Math.min(deadline,elapsed+20)
   if(elapsed>=deadline||cars.every(a=>a.done)){
    phase='results';all({type:'results',cars});roster();return
   }
   if(elapsed>=next){
    next=elapsed+.049
-   all({type:'frame',t:elapsed,cars:cars.map(a=>[a.i,a.x,a.z,a.y,a.v,a.vx,a.pitch,a.roll,a.turn,a.fuel,+a.power,a.land,a.done,...a.wheels].map(x=>Math.round(x*1000)/1000))})
+   all(snapshot(cars,world,elapsed))
   }
  },1000/60)
- return {id,host,key,close,start,back(){if(host&&phase==='results'){phase='lobby';roster()}},
+ return {id,host,key,close,start,
+  track(n){if(host&&phase==='lobby'){course=trackId(n);roster()}},
+  hushed:pid=>hushed.has(pid),
+  hush(pid){hushed.has(pid)?hushed.delete(pid):hushed.add(pid);const a=audio.get(pid);if(a)a.muted=silent||hushed.has(pid);return hushed.has(pid)},
+ back(){if(host&&phase==='results'){phase='lobby';roster()}},
   input:v=>host?control(id,v):send(links.get(owner),{type:'control',...v}),
-  listen(){silent=!silent;for(let a of audio.values()){a.muted=silent;if(!silent)a.play().catch(()=>{})}return silent},
+  listen(){silent=!silent;for(let a of audio.values()){a.muted=silent||[...audio].some(([k,v])=>v===a&&hushed.has(k));if(!silent)a.play().catch(()=>{})}return silent},
   resume(){if(!silent)for(let a of audio.values())if(a.paused)a.play().catch(()=>{})},
   async voice(){
    if(stream)return stop()

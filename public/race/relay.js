@@ -2,7 +2,7 @@
 export function connectServer(endpoint,invite,profile,emit){
  const ws=new WebSocket(endpoint)
  ws.binaryType='arraybuffer'
- let ctx,mic,source,worklet,loading=false,quiet=false,closed=false,queue=[]
+ let ctx,mic,source,worklet,loading=false,quiet=false,closed=false,queue=[],order=[];const hushed=new Set()
  const send=m=>{if(ws.readyState===1)ws.send(JSON.stringify(m))}
  function stop(){
   if(mic)mic.getTracks().forEach(t=>t.stop())
@@ -13,7 +13,10 @@ export function connectServer(endpoint,invite,profile,emit){
  function close(){if(closed)return;closed=true;stop();ctx?.close();ws.close();clearTimeout(timer)}
  function error(message){if(!closed){close();emit({type:'error',message})}}
  const timer=setTimeout(()=>error('Cannot connect to the race server.'),65000)
- const link={id:null,key:null,host:false,close,
+ const link={
+  track:n=>send({type:'track',n}),hushed:pid=>hushed.has(pid),
+  hush(pid){hushed.has(pid)?hushed.delete(pid):hushed.add(pid);return hushed.has(pid)},
+  id:null,key:null,host:false,close,
   start:()=>send({type:'start'}),back:()=>send({type:'back'}),input:v=>send({type:'control',...v}),
   listen(){quiet=!quiet;send({type:'sound',silent:quiet});return quiet},
   resume(){if(!ctx&&globalThis.AudioContext)ctx=new AudioContext();if(ctx?.state==='suspended')ctx.resume().catch(()=>{})},
@@ -42,6 +45,7 @@ export function connectServer(endpoint,invite,profile,emit){
   if(typeof e.data!=='string'){
    if(!ctx||quiet||ctx.state!=='running'||e.data.byteLength!==321)return
    const bytes=new Uint8Array(e.data),slot=bytes[0]
+   if(hushed.has(order[slot]))return
    const when=Math.max(ctx.currentTime+.012,queue[slot]||0)
    if(when>ctx.currentTime+.22)return
    const clip=ctx.createBuffer(1,320,16000),out=clip.getChannelData(0)
@@ -51,7 +55,7 @@ export function connectServer(endpoint,invite,profile,emit){
   const m=JSON.parse(e.data)
   if(m.type==='welcome'){clearTimeout(timer);link.key=m.code;link.id=m.id;return}
   if(m.type==='error')return error(m.message)
-  if(m.type==='roster')link.host=link.id===m.players[0].id
+  if(m.type==='roster'){order=m.players.map(p=>p.id);link.host=link.id===m.players[0].id}
   emit(m)
  }
  return link

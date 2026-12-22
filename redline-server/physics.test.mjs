@@ -1,22 +1,55 @@
 import assert from 'node:assert/strict'
-import {grid,loadout,step,update} from './physics.mjs'
+import {readFileSync} from 'node:fs'
+import {grid,loadout,step,update,newWorld,tracks,snapshot,restore,hill,FIRE,MINE} from './physics.mjs'
+assert.equal(readFileSync(new URL('./physics.mjs',import.meta.url),'utf8'),readFileSync(new URL('../public/race/physics.mjs',import.meta.url),'utf8'),'Browser and server must run the same physics')
 assert.deepEqual(loadout([9,9,9]),[2,2,1])
+const finite=a=>Object.entries(a).every(([k,v])=>typeof v!=='number'||Number.isFinite(v))
 function run(kit,boost,steer=0){
+ newWorld(0)
  const cars=grid([{id:'test',kit}]),a=cars[0]
  let jumps=0
- for(let n=0;n<90/step&&!a.done;n++){
+ for(let n=0;n<150/step&&!a.done;n++){
   const air=a.air
   update(cars,{test:{steer,boost:boost&&n*step%6<1.2}},n*step)
   if(air>.18&&!a.air)jumps++
-  assert(a.wheels.every(s=>s>=-.24&&s<=.22))
-  assert(Math.abs(a.x)<=7&&a.fuel>=0&&a.fuel<=1)
+  assert(a.wheels.every(s=>s>=-.24&&s<=.22));assert(Math.abs(a.x)<=8.21&&a.fuel>=0&&a.fuel<=1&&finite(a))
  }
  return {time:a.done,jumps}
 }
 const standard=run([2,2,1],false)
-assert.equal(standard.jumps,3)
-assert(standard.time>0)
+assert.equal(standard.jumps,6);assert(standard.time>0)
 assert(run([2,2,1],true).time<standard.time)
 assert(run([3,1,1],false).time<run([1,1,1],false).time)
 assert(run([2,2,1],false,1).time>standard.time)
-console.log('Three landings, steering bounds, upgrades and boost verified')
+// Combat on a clear stretch.
+function duel(gap,item){
+ const w=newWorld(0);w.hazards=[];w.boxes=[]
+ const cars=grid([{id:'a'},{id:'b'}]);cars[0].x=cars[1].x=0
+ cars.forEach((c,i)=>{c.z=130+i*gap;c.y=hill(c.z);c.v=30});cars[0].item=item;cars[0].rounds=3
+ return {w,cars}
+}
+{const {w,cars:[a,b]}=duel(22,FIRE);const seen=new Set()
+ for(let n=0;n<4/step;n++){update([a,b],{a:{fire:n<4}},n*step,step,w);w.events.forEach(e=>seen.add(e.k));w.events=[];if(b.burn>2)assert(b.v<30)}
+ assert(seen.has('fire')&&seen.has('burn'));assert(b.health<.8);assert.equal(b.burn,0);assert(b.v>24,'recovers')}
+{const {w,cars:[a,b]}=duel(22,FIRE);b.health=.2;let wrecked=0,peak=0
+ for(let n=0;n<6/step;n++){update([a,b],{a:{fire:n<4}},n*step,step,w);if(b.wreck){wrecked+=step;peak=Math.max(peak,Math.abs(b.flip))}w.events=[]}
+ assert(wrecked>1.9&&wrecked<2.3);assert(peak>5);assert.equal(b.flip,0);assert.equal(a.wrecks,1);assert(b.v>20)}
+{const {w,cars:[a,b]}=duel(22,FIRE);b.shield=6
+ for(let n=0;n<2/step;n++)update([a,b],{a:{fire:n<4}},n*step,step,w)
+ assert.equal(b.health,1);assert(b.shield<3)}
+{const {w,cars:[a,b]}=duel(-14,MINE)
+ for(let n=0;n<3/step;n++)update([a,b],{a:{fire:n<4}},n*step,step,w)
+ assert(b.health<.9);assert.equal(a.health,1)}
+// Full races with bots on every track, and a guest that only sees snapshots.
+for(let t=0;t<tracks.length;t++){
+ const w=newWorld(t),names=['p','q','r','s','u'],cars=grid(names.map((id,i)=>({id,bot:true,kit:i?[2,1,2]:[2,2,1]})))
+ const gw=newWorld(t),guest=grid(names.map(id=>({id}))),count={};let bytes=0,frames=0
+ for(let n=0;n<150/step&&cars.some(a=>!a.done);n++){
+  update(cars,{},n*step,step,w);assert(cars.every(finite))
+  if(n%6===0){w.events.forEach(e=>count[e.k]=(count[e.k]||0)+1);const s=JSON.stringify(snapshot(cars,w,n*step));bytes+=s.length;frames++;restore(JSON.parse(s),guest,gw);gw.events=[]}
+ }
+ restore(JSON.parse(JSON.stringify(snapshot(cars,w,200))),guest,gw)
+ assert(cars.every(a=>a.done),tracks[t].name);assert.deepEqual(guest.map(a=>a.done>0),cars.map(()=>true))
+ console.log(tracks[t].name,cars.map(a=>+a.done.toFixed(1)),count,Math.round(bytes/frames)+' B/frame')
+}
+console.log('Jumps, upgrades, fire, wreck, shield, mines and three tracks verified')

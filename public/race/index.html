@@ -1,7 +1,7 @@
 <!doctype html><html lang=en><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Redline • Clif Code</title>
-<meta name="theme-color" content="#18100d"><meta name="description" content="Race through the canyon solo or invite up to three friends. Tune your buggy, hit the jumps and race to the line.">
+<meta name="theme-color" content="#18100d"><meta name="description" content="Race through the canyon solo or invite up to three friends. Grab fire, mines and shields, wreck your rivals and race to the line.">
 <link rel=stylesheet href="./race.css">
 </head><body data-screen="home">
 <canvas aria-label="Redline desert race"></canvas><div id="shade"></div>
@@ -12,6 +12,7 @@
 <section id="home">
 <div class="title"><div class="kicker"><i></i> DUST RUN</div><h1>RED<span>LINE</span></h1></div>
 <div class="actions">
+<div class="track"><button aria-label="Previous track">‹</button><div><b></b><small></small></div><button aria-label="Next track">›</button></div>
 <button class="gold" id="solo">Solo race <span>→</span></button>
 <button id="friends">Race friends <span>2–4</span></button>
 <button id="garage">Garage <span id="parts"></span></button>
@@ -28,17 +29,19 @@
 <section class="card" id="lobby" hidden><div class="kicker">INVITE CODE</div>
 <div class="row"><h2 id="room"></h2><button id="copy">Copy</button></div>
 <button id="share" class="gold">Share invite <span>↗</span></button>
+<div class="track"><button aria-label="Previous track">‹</button><div><b></b><small></small></div><button aria-label="Next track">›</button></div>
 <div id="drivers"></div><p id="waiting"></p><button id="start">Start race</button>
 </section>
 <section class="card" id="result" hidden><div class="kicker">FINISH</div><h2 id="outcome"></h2><div id="times"></div>
 <p id="record"></p><button id="again" class="gold">Race again</button><button class="back">Main menu</button></section>
-<section class="card" id="paused" hidden><h2>Paused</h2><button class="gold" id="resume">Resume</button><button class="back">Main menu</button></section>
+<section class="card" id="paused" hidden><h2>Paused</h2><button class="gold" id="resume">Resume</button><button id="sound"></button><button class="back">Main menu</button></section>
 </main>
 <div id="hud" hidden>
-<div id="position"></div><div id="line"><div></div></div>
-<div id="count"></div><div id="tip">Auto throttle · Steer with A / D or arrows · S brakes · Space boosts</div>
+<div id="position"></div><div id="health"><div></div></div><div id="line"><div></div></div>
+<div id="count"></div><div id="tip"></div>
 <div id="controls"><div class="row"><button data-input="left" aria-label="Left">‹</button><button data-input="right" aria-label="Right">›</button></div>
-<div id="speed"></div><div class="row"><button data-input="brake">Brake</button><button data-input="boost">Boost</button></div></div>
+<div id="speed"></div><div class="row"><button data-input="brake">Drift</button><button data-input="boost">Boost</button></div></div>
+<button id="fire" data-input="fire" hidden><svg viewBox="0 0 24 24"><path fill-rule="evenodd"/></svg><b id="rounds"></b></button>
 </div>
 <div id="toast" hidden role=status></div><div id="boot">LOADING CANYON…</div>
 <script type=module src="./drive.js"></script>

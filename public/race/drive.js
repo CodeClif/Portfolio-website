@@ -1,5 +1,7 @@
-import {draw,resetView} from './scene.js'
-import {grid,loadout,clamp,update,step,finish} from './physics.mjs'
+import {draw,resetView,setTrack} from './scene.js'
+import {grid,loadout,update,step,finish,newWorld,tracks,trackId,restore,track} from './physics.mjs'
+import {icons,itemNames,itemColours} from './icons.js'
+import * as sound from './audio.js'
 import {connect,valid} from './rooms.js'
 const $=s=>document.querySelector(s),set=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const read=k=>{try{return localStorage.getItem('redline.'+k)}catch{}}
@@ -10,11 +12,12 @@ $('#name').value=name
 const colours=['#ef5244','#ffe18d','#6fd5c4','#9ab1f8','#aaa']
 const preview=grid([{id:'me'},{id:'a'},{id:'b'}])
 preview[1].z=10;preview[2].z=16
+let world=null,course=trackId(+read('track')),shoot=false,beeps=0
 let cars=preview,me='me',elapsed=0,carry=0,last=0,nextInput=0,toastTimer,deadline,latest=0
 const keys={},touches=new Map()
 function input(){
  const down=(type,...codes)=>[...touches.values()].includes(type)||codes.some(c=>keys[c])
- return {steer:+down('right','ArrowRight','KeyD')-down('left','ArrowLeft','KeyA'),brake:down('brake','ArrowDown','KeyS'),boost:down('boost','Space','ArrowUp','KeyW')}
+ return {steer:+down('right','ArrowRight','KeyD')-down('left','ArrowLeft','KeyA'),brake:down('brake','ArrowDown','KeyS'),boost:down('boost','Space','ArrowUp','KeyW'),fire:shoot||down('fire','KeyF','Enter')}
 }
 function clear(){touches.clear();for(let key in keys)keys[key]=false;document.querySelectorAll('.on[data-input]').forEach(b=>b.classList.remove('on'))}
 function show(page){
@@ -26,7 +29,8 @@ function show(page){
  $('#exit').hidden=!!room||page==='race'
  $('#mic').hidden=$('#listen').hidden=!room
  set('#parts',kit.join(' / '))
- if(page==='home'||page==='lobby')resetView()
+ if(page==='home'||page==='lobby'){world=null;resetView();showTrack()}
+ if(page!=='race')sound.drive()
 }
 function toast(msg){
  set('#toast',msg);$('#toast').hidden=false;clearTimeout(toastTimer)
@@ -37,6 +41,19 @@ function addRow(target,left,right,i){
  el.className='ranking';label.style.color=colours[i];label.textContent=left;score.textContent=right
  el.append(label,score);$(target).append(el)
 }
+function showTrack(){
+ setTrack(course);const t=tracks[course]
+ document.querySelectorAll('.track').forEach(el=>{
+  el.querySelector('b').textContent=t.name;el.querySelector('small').textContent=t.note
+  el.querySelectorAll('button').forEach(b=>b.hidden=!!room&&!room.host)
+ })
+}
+function pickTrack(d){
+ course=(course+d+tracks.length)%tracks.length;store('track',course)
+ if(room)room.track(course)
+ resetView();showTrack()
+}
+document.querySelectorAll('.track button').forEach((b,i)=>b.onclick=()=>pickTrack(i%2?1:-1))
 function tune(){
  const remaining=5-kit.reduce((a,b)=>a+b)
  set('#points',remaining+' of 5 points left · Equal budget for every driver')
@@ -52,13 +69,14 @@ function tune(){
 }
 $('#garage').onclick=()=>{tune();show('tune')}
 $('#save').onclick=()=>{store('kit',JSON.stringify(kit));show('home')}
-function launch(gridCars,id){
- resetView();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=95;nextInput=0;latest=performance.now();last=latest
+function launch(gridCars,id,n){
+ course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
+ resetView();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
  show('race')
- set('#tip',matchMedia('(pointer:coarse)').matches?'Auto throttle · Hold arrows to steer':'A / D to steer · S to brake · Space to boost')
+ set('#tip',matchMedia('(pointer:coarse)').matches?'Gas is automatic · Drive through a crate to arm up':'A / D steer · S drift · Space boost · F fire')
 }
 function solo(){
- launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0')
+ launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0',course)
 }
 $('#solo').onclick=solo
 const clock=t=>t?t.toFixed(2)+' s':'DNF'
@@ -69,9 +87,9 @@ function result(states){
  show('result')
  set('#outcome',!mine.done?'Time up':idx===0?'Victory':('P'+(idx+1)+' / '+ranking.length))
  $('#times').replaceChildren()
- ranking.forEach((a,i)=>addRow('#times',(i+1)+'　'+a.name+(room&&a.id===me?' · You':''),clock(a.done),a.i))
- const best=Number(read('best'))||Infinity
- if(mine.done&&mine.done<best)store('best',String(mine.done))
+ ranking.forEach((a,i)=>addRow('#times',(i+1)+'　'+a.name+(room&&a.id===me?' · You':'')+(a.wrecks?'　'+a.wrecks+(a.wrecks>1?' wrecks':' wreck'):''),clock(a.done),a.i))
+ const best=Number(read('best.'+course))||Infinity
+ if(mine.done&&mine.done<best)store('best.'+course,String(mine.done))
  set('#record',mine.done&&mine.done<best?'New personal best':best<Infinity?'Personal best · '+clock(best):'')
  set('#again',room?room.host?'Back to room':'Waiting for host':'Race again')
  $('#again').disabled=!!room&&!room.host
@@ -79,7 +97,7 @@ function result(states){
 $('#again').onclick=()=>room?room.back():solo()
 function status(text){set('#status',text)}
 function hangup(){
- generation++;room?.close();room=null;roster=[];busy=false;$('#create').disabled=$('#join').disabled=false
+ generation++;room?.close();sound.talking(false);room=null;roster=[];busy=false;$('#create').disabled=$('#join').disabled=false
  set('#mic','Mic off');$('#mic').classList.remove('on');set('#listen','Voice on')
  if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 }
@@ -90,27 +108,25 @@ $('#friends').onclick=()=>{status("Host stays online. Direct connections may rev
 function events(m){
  if(m.type==='error'){hangup();show('multi');status(m.message);return}
  if(m.type==='notice')toast(m.message)
- if(m.type==='mic'){set('#mic',m.on?'Mic on':'Mic off');$('#mic').classList.toggle('on',m.on)}
+ if(m.type==='mic'){set('#mic',m.on?'Mic on':'Mic off');$('#mic').classList.toggle('on',m.on);sound.talking(m.on)}
  if(m.type==='roster'){
-  roster=m.players
+  roster=m.players;course=trackId(m.track)
   if(m.phase!=="lobby"){if(screen==="result"&&room.host){$("#again").disabled=false;set("#again","Back to room")}
    cars=cars.filter(a=>roster.some(p=>p.id===a.id))
    return
   }
   if(screen!=='lobby')show('lobby')
-  set('#room',room.key);$('#drivers').replaceChildren()
+  showTrack();set('#room',room.key);$('#drivers').replaceChildren()
   roster.forEach((p,i)=>addRow('#drivers',p.name+(p.id===room.id?' · You':''),i===0?'Host':'Ready',i))
+  roster.forEach((p,i)=>{if(p.id===room.id)return
+   const b=document.createElement('button');b.className='hush';b.textContent=room.hushed(p.id)?'Muted':'Mute';b.setAttribute('aria-label','Mute '+p.name)
+   b.onclick=()=>b.textContent=room.hush(p.id)?'Muted':'Mute';$('#drivers').children[i].append(b)})
   $('#start').hidden=!room.host;$('#start').disabled=roster.length<2
   set('#waiting',room.host?roster.length<2?'Waiting for a friend. Keep this tab open.':'Everyone is ready. Keep this tab open.':'Waiting for the host to start.')
  }
- if(m.type==='start')launch(m.cars,room.id)
+ if(m.type==='start')launch(m.cars,room.id,m.track)
  if(m.type==='frame'&&screen==='race'){
-  elapsed=m.t;latest=performance.now()
-  for(let row of m.cars){
-   const [i,x,z,y,v,vx,pitch,roll,turn,fuel,power,land,done,...wheels]=row
-   const a=cars.find(c=>c.i===i)
-   if(a)Object.assign(a,{goal:{x,z,y,v,vx,pitch,roll,turn},fuel,power,land,done,wheels})
-  }
+  elapsed=world.now=m.t;latest=performance.now();restore(m,cars,world)
  }
  if(m.type==='results')result(m.cars)
 }
@@ -131,7 +147,9 @@ $('#create').onclick=()=>openRoom(true);$('#join').onclick=()=>openRoom(false)
 $('#start').onclick=()=>room?.start()
 $('#mic').onclick=()=>room?.voice()
 $('#listen').onclick=()=>set('#listen',room?.listen()?'Voice muted':'Voice on')
-document.addEventListener('pointerdown',()=>room?.resume())
+document.addEventListener('pointerdown',()=>{sound.unlock();room?.resume()})
+function showSound(){set('#sound',sound.quiet()?'Sound off':'Sound on')}
+$('#sound').onclick=()=>{sound.toggle();showSound()};showSound()
 async function copy(value){try{await navigator.clipboard.writeText(value);toast('Copied')}catch{prompt('Copy your invitation',value)}}
 $('#copy').onclick=()=>copy(room.key)
 $('#share').onclick=async()=>{
@@ -145,6 +163,7 @@ onkeydown=e=>{
  if(screen!=='race')return
  if(e.code==='Escape'&&!room)return show('paused')
  if(['Space','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault()
+ sound.unlock();if(e.code==='KeyF'||e.code==='Enter')shoot=true
  keys[e.code]=true
 }
 onkeyup=e=>keys[e.code]=false
@@ -152,30 +171,60 @@ onblur=()=>{clear();if(screen==='race'&&!room)show('paused')}
 onpagehide=()=>{if(room)home()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&room&&$('#mic').classList.contains('on'))room.voice()})
 for(let b of document.querySelectorAll('[data-input]')){
- b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touches.set(e.pointerId,b.dataset.input);b.classList.add('on')}
- b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{touches.delete(e.pointerId);b.classList.remove('on')}
+ b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touches.set(e.pointerId,b.dataset.input);b.classList.add('on');if(b.dataset.input==='fire')shoot=true}
+ // One thumb can slide between left and right without lifting.
+ if(['left','right'].includes(b.dataset.input))b.onpointermove=e=>{
+  if(!touches.has(e.pointerId))return
+  const [l,rt]=['left','right'].map(k=>$('[data-input='+k+']')),mid=(l.getBoundingClientRect().right+rt.getBoundingClientRect().left)/2,side=e.clientX<mid?'left':'right'
+  touches.set(e.pointerId,side);l.classList.toggle('on',side==='left');rt.classList.toggle('on',side==='right')
+ }
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{touches.delete(e.pointerId);b.classList.remove('on');for(const k of ['left','right'])if(![...touches.values()].includes(k))$('[data-input='+k+']').classList.remove('on')}
 }
 function play(dt,now){
  if(room){
-  if(now>=nextInput){room.input(input());nextInput=now+45}
-  const ahead=Math.min(.09,(now-latest)/1000)
+  const mine=cars.find(c=>c.id===me),held=input()
+  if(now>=nextInput){room.input(held);nextInput=now+45;shoot=false}
+  // Drive my own car locally so steering answers at once on a slow connection,
+  // then ease it toward the shared race. Other cars follow the latest frame.
+  if(mine&&!mine.done&&elapsed>=0){
+   carry=Math.min(.1,carry+dt)
+   while(carry>=step){if(!mine.wreck)update([mine],{[me]:held},elapsed);carry-=step}
+  }
+  const ahead=Math.min(.12,(now-latest)/1000)
   for(let a of cars)if(a.goal){
+   const rate=a===mine&&!mine.wreck&&!mine.done?5:22,ease=1-Math.exp(-dt*rate)
    for(let [k,v] of Object.entries(a.goal)){
     let target=v+(k==='z'&&!a.done?a.goal.v*ahead:0)
-    a[k]+=(target-a[k])*(1-Math.exp(-dt*27))
+    if((k==='flip'||k==='yaw'||k==='x'&&a.ghost>2.2)&&Math.abs(target-a[k])>2.5)a[k]=target
+    else a[k]+=(target-a[k])*ease
    }
   }
  }else{
   carry+=dt;const controls={[me]:input()}
   while(carry>=step){
-   if(elapsed>=0)update(cars,controls,elapsed)
+   if(elapsed>=0){update(cars,controls,elapsed,step,world);controls[me].fire=shoot=false}
    elapsed+=step;carry-=step
   }
-  if(cars[0].done||elapsed>deadline){while(elapsed<deadline&&cars.some(a=>!a.done)){update(cars,controls,elapsed);elapsed+=step}return result(cars)}
+  world.now=elapsed
+  if(cars[0].done||elapsed>deadline){while(elapsed<deadline&&cars.some(a=>!a.done)){update(cars,controls,elapsed,step,world);world.events=[];elapsed+=step}return result(cars)}
  }
  let mine=cars.find(c=>c.id===me);if(!mine)return
- draw(now*.001,dt,cars,me)
- const ahead=cars.filter(a=>a!==mine&&(a.done?(!mine.done||a.done<mine.done):!mine.done&&a.z>mine.z)).length
+ draw(now*.001,dt,cars,me,false,world)
+ for(const e of world.events){
+  sound.hear(e,mine)
+  if(e.k==='wreck'){const by=cars.find(c=>c.id===e.by),who=cars.find(c=>c.i===e.i);if(who)toast(by&&by!==who?(by===mine?'You':by.name)+' wrecked '+(who===mine?'you':who.name):who===mine?'Wrecked':who.name+' wrecked')}
+ }
+ world.events=[]
+ sound.drive(mine,!mine.done,!!track.wind)
+ const n=elapsed<0?Math.ceil(-elapsed):0
+ if(n!==beeps){if(n||beeps)sound.beep(!n);beeps=n}
+ const slot=$('#fire');if(slot.dataset.item!==String(mine.item)){
+  slot.dataset.item=mine.item;slot.hidden=!mine.item
+  if(mine.item){$('#fire path').setAttribute('d',icons[mine.item]);slot.style.setProperty('--c',itemColours[mine.item]);slot.setAttribute('aria-label','Use '+itemNames[mine.item])}
+ }
+ set('#rounds',mine.rounds>1?String(mine.rounds):'')
+ $('#health div').style.width=mine.health*100+'%';$('#health').classList.toggle('low',mine.health<.4)
+ const ahead=cars.filter(a=>a!==mine&&(a.done?(!mine.done||a.done<mine.done):!mine.done&&(a.goal?a.goal.z:a.z)>(mine.goal?mine.goal.z:mine.z))).length
  set('#position',(ahead+1)+' / '+cars.length)
  set('#count',mine.done?'Finished':elapsed<0?String(Math.ceil(-elapsed)):elapsed<.6?'GO':'')
  $('#tip').hidden=elapsed>1.2&&!mine.done

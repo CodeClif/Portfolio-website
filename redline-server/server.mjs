@@ -1,7 +1,7 @@
 import http from 'node:http'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {WebSocketServer} from 'ws'
-import {grid,update,step,loadout} from './physics.mjs'
+import {grid,update,step,loadout,newWorld,snapshot,trackId} from './physics.mjs'
 const rooms=new Map(),allowed=new Set(['https://clifcode.eth.limo','https://codeclif.github.io','https://clifcode.eth.link','https://clifcode.eth','https://clifcode.com'])
 if(process.env.LOCAL_TEST==='1')allowed.add('http://127.0.0.1:8888')
 const server=http.createServer((req,res)=>{
@@ -17,12 +17,12 @@ function token(){
 }
 function send(c,m){if(c.readyState===1)c.send(JSON.stringify(m))}
 function all(r,m){for(const c of r.sockets)send(c,m)}
-function roster(r){all(r,{type:'roster',players:r.sockets.map(c=>c.player),phase:r.phase})}
+function roster(r){all(r,{type:'roster',players:r.sockets.map(c=>c.player),phase:r.phase,track:r.track})}
 function fail(c,message){send(c,{type:'error',message});c.close(1008)}
 function start(r){
- r.phase='race';r.elapsed=-3;r.deadline=95;r.cars=grid(r.sockets.map(c=>c.player));r.inputs={};r.next=0
+ r.phase='race';r.elapsed=-3;r.deadline=150;r.world=newWorld(r.track);r.cars=grid(r.sockets.map(c=>c.player));r.inputs={};r.next=0
  r.started=performance.now()
- all(r,{type:'start',cars:r.cars})
+ all(r,{type:'start',track:r.track,cars:r.cars})
 }
 function remove(c){
  let r=c.room;if(!r)return
@@ -54,7 +54,7 @@ wss.on('connection',c=>{
   if(!r){
    if(m.type==='create'){
     if(rooms.size>=100)return fail(c,'No rooms available. Try later.')
-    const key=token();r={key,sockets:[],phase:'lobby',activity:now};rooms.set(key,r)
+    const key=token();r={key,sockets:[],phase:'lobby',track:0,activity:now};rooms.set(key,r)
    }else if(m.type==='join'){
     r=rooms.get(m.code)
     if(!r)return fail(c,'Room not found. Check the code.')
@@ -66,10 +66,11 @@ wss.on('connection',c=>{
   }
   if(m.type==='start'&&c===r.sockets[0]&&r.phase==='lobby'&&r.sockets.length>=2)start(r)
   if(m.type==='back'&&c===r.sockets[0]&&r.phase==='results'){r.phase='lobby';roster(r)}
+  if(m.type==='track'&&c===r.sockets[0]&&r.phase==='lobby'){r.track=trackId(m.n);roster(r)}
   if(m.type==='mic'){c.player.talking=m.on===true;roster(r)}
   if(m.type==='sound')c.silent=!!m.silent
   if(m.type==='control'&&r.phase==='race'){
-    r.inputs[c.player.id]={steer:m.steer===1?1:m.steer===-1?-1:0,brake:m.brake===true,boost:m.boost===true,at:r.elapsed}
+    r.inputs[c.player.id]={steer:m.steer===1?1:m.steer===-1?-1:0,brake:m.brake===true,boost:m.boost===true,fire:m.fire===true||(r.inputs[c.player.id]?.fire??false),at:r.elapsed}
   }
   r.activity=now
  })
@@ -80,17 +81,17 @@ setInterval(()=>{
   let target=(performance.now()-r.started)/1000-3
   for(let a of r.cars)if(r.elapsed-r.inputs[a.id]?.at>.65)delete r.inputs[a.id]
   for(let n=0;r.elapsed+step<=target&&n<60;n++){
-   if(r.elapsed>=0)update(r.cars,r.inputs,r.elapsed)
+   if(r.elapsed>=0){update(r.cars,r.inputs,r.elapsed,step,r.world);for(const k in r.inputs)r.inputs[k].fire=false}
    r.elapsed+=step
   }
-  if(r.cars.some(a=>a.done))r.deadline=Math.min(r.deadline,r.elapsed+15)
+  if(r.cars.some(a=>a.done))r.deadline=Math.min(r.deadline,r.elapsed+20)
   if(r.elapsed>=r.deadline||r.cars.every(a=>a.done)){
    r.phase='results';all(r,{type:'results',cars:r.cars});roster(r);continue
   }
   if(target>=r.next-3){
    r.next=target+3+.05
-   let snapshot=JSON.stringify({type:'frame',t:r.elapsed,cars:r.cars.map(a=>[a.i,a.x,a.z,a.y,a.v,a.vx,a.pitch,a.roll,a.turn,a.fuel,+a.power,a.land,a.done,...a.wheels].map(x=>Math.round(x*1000)/1000))})
-   for(let c of r.sockets)if(c.readyState===1&&c.bufferedAmount<32000)c.send(snapshot)
+   const frame=JSON.stringify(snapshot(r.cars,r.world,r.elapsed))
+   for(let c of r.sockets)if(c.readyState===1&&c.bufferedAmount<32000)c.send(frame)
   }
  }
 },1000/60)
