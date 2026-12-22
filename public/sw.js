@@ -105,6 +105,18 @@ self.addEventListener('fetch', (event) => {
   } else if (/\/battle\/[^/]+\.webp$/.test(url.pathname)) {
     // the fighters' picture: download once, then keep
     event.respondWith(file(request));
+  } else if (url.pathname.startsWith(`${home.pathname}race/`) && !url.pathname.includes('/assets/')) {
+    // Redline: newest code first, the saved copy when the network is slow or gone. Its art keeps its own store.
+    const fresh = fetch(request).then(async (response) => {
+      if (response.ok) await (await caches.open(FILES)).put(request, response.clone());
+      return response;
+    });
+    event.waitUntil(fresh.catch(() => {}));
+    event.respondWith((async () => {
+      const saved = await caches.match(request);
+      if (!saved) return fresh;
+      return Promise.race([fresh.catch(() => saved), new Promise((resolve) => setTimeout(resolve, 6000, saved))]);
+    })());
   } else if (url.pathname.includes('/_astro/') && !url.pathname.endsWith('.m4a')) {
     event.respondWith(file(request));
   }

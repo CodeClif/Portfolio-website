@@ -131,3 +131,23 @@ h1 span{color:var(--sand)}h2{font-style:normal;font-weight:800;letter-spacing:-.
 #pad,#acts button:not(#fire):not([data-input=boost]),#pause{background:#1a0f0a5c}#acts button.on{background:#fff!important}
 #hud #speed small{font-style:normal}
 @media(orientation:landscape){#speed{left:calc(var(--edge) + min(45vw,250px) + 20px);transform:none;text-align:left}}
+
+/* Settings, voice and desktop */
+.disc{width:44px;height:44px;padding:0!important;border-radius:50%;display:grid;place-items:center}.disc[hidden]{display:none}.disc svg{width:21px;height:21px}
+.slash{display:none}.off .slash{display:block}#mic.off,#listen.off{opacity:.72}#mic.on{background:#3ddc84!important;color:#06210f}
+header .row{align-items:center}
+#speakers{display:flex;gap:6px;margin-right:2px}#speakers span{padding:6px 11px;border-radius:14px;background:#120a07b8;font-size:13px;color:#fff;box-shadow:inset 0 0 0 2px var(--n);animation:talk .5s infinite alternate}
+@keyframes talk{to{box-shadow:inset 0 0 0 2px var(--n),0 0 14px var(--n)}}@media(prefers-reduced-motion:reduce){#speakers span{animation:none}}
+.pref{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 8px;font-size:15px}.pref small{opacity:.7;font-weight:500;font-size:12.5px;margin:0}
+.seg{display:flex;gap:3px;padding:3px;border-radius:14px;background:#0000004d}.seg button{flex:1;margin:0;min-height:42px;padding:0 4px;font-size:13.5px;background:none;border-radius:11px;-webkit-backdrop-filter:none;backdrop-filter:none}.seg button.on{background:#fff;color:#1d0f06}
+#prefs>button{margin-top:10px}#prefs .gold{margin-top:8px}
+#keys{display:none}
+.desk #pad{display:none}.desk #tip{display:none}
+.desk #keys{display:block;position:absolute;left:var(--edge);bottom:calc(var(--bottom) + 10px);font-size:13px;font-weight:600;color:#fff;opacity:.72;text-shadow:0 1px 8px #1a0804}
+.desk #speed{left:auto;right:calc(var(--edge) + 104px);bottom:calc(var(--bottom) + 14px);transform:none;text-align:right}.desk #speed b{font-size:64px}
+.desk #acts{grid-template-columns:auto}.desk #acts [data-input=brake]{display:none}.desk #fire{grid-column:1}
+.desk #acts [data-input=boost]{pointer-events:none}
+@media(min-width:1000px) and (min-height:620px){h1{font-size:min(9.5vw,19vh)}#home{padding-bottom:calc(var(--bottom) + 48px)}.actions{width:360px}#position b{font-size:64px}#position span{font-size:22px}}
+/* In the driver's seat the dash shows speed, boost and damage. */
+[data-view="3"] #speed,[data-view="3"] #health{opacity:0}
+.weak #position::after{content:'Weak signal';position:absolute;top:58px;left:0;white-space:nowrap;font-size:13px;letter-spacing:0;color:#ffd06b}

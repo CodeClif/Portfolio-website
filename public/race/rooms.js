@@ -20,10 +20,28 @@ export async function connect(invite,profile,emit){
  let cars,inputs,elapsed,deadline,started,next
  const deliver=m=>{if(!closed)emit(m)}
  const send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<36000)c.send(m)}
- function all(m){for(const c of links.values())send(c,m);deliver(m)}
+ // A phone on a weak signal gets fewer position updates, never a growing queue. Hits and pickups
+ // it missed are attached to the next frame it does get.
+ function all(m){
+  for(const c of links.values()){
+   if(m.type!=='frame'){send(c,m);continue}
+   c.owed??=[];const busy=c.dataChannel?.bufferedAmount||0
+   if(busy>2500||c.skip>0){c.skip=busy>2500?2:c.skip-1;c.owed.push(...m.events);if(c.owed.length>40)c.owed.splice(0,c.owed.length-40);continue}
+   send(c,c.owed.length?{...m,events:[...c.owed,...m.events]}:m);c.owed.length=0
+  }
+  deliver(m)
+ }
+ let ears;const meters=new Map(),levels={}
+ function listenTo(pid,s){
+  try{
+   ears??=new (globalThis.AudioContext||globalThis.webkitAudioContext)();ears.resume?.().catch(()=>{})
+   const node=ears.createAnalyser();node.fftSize=256;ears.createMediaStreamSource(s).connect(node);meters.set(pid,node)
+  }catch{}
+ }
+ const thin=call=>setTimeout(()=>{for(const t of call.peerConnection?.getSenders?.()||[])if(t.track?.kind==='audio')try{const q=t.getParameters();(q.encodings?.length?q.encodings:q.encodings=[{}])[0].maxBitrate=20000;t.setParameters(q).catch(()=>{})}catch{}},1500)
  function drop(pid){
   let call=incoming.get(pid);incoming.delete(pid);call?.close()
-  let a=audio.get(pid);if(a){a.pause();a.srcObject=null;a.remove();audio.delete(pid)}
+  meters.delete(pid);let a=audio.get(pid);if(a){a.pause();a.srcObject=null;a.remove();audio.delete(pid)}
  }
  function stop(){
   if(stream)stream.getTracks().forEach(t=>t.stop())
@@ -33,7 +51,7 @@ export async function connect(invite,profile,emit){
   if(closed)return
   closed=true;clearTimeout(timer);clearInterval(pulse);clearInterval(clock);stop()
   for(const pid of [...incoming.keys()])drop(pid)
-  peer.destroy()
+  peer.destroy();ears?.close?.().catch(()=>{})
  }
  function fail(message){if(!closed){close();emit({type:'error',message})}}
  const timer=setTimeout(()=>fail('Room unreachable. Check the code or try another network.'),22000)
@@ -44,7 +62,7 @@ export async function connect(invite,profile,emit){
   for(const pid of [...incoming.keys()])if(!players.some(p=>p.id===pid))drop(pid)
   if(stream)for(const p of players)if(p.id!==id&&!calls.has(p.id)){
     const call=peer.call(p.id,stream)
-    if(call){calls.set(p.id,call);call.on('close',()=>{if(calls.get(p.id)===call)calls.delete(p.id)})}
+    if(call){calls.set(p.id,call);thin(call);call.on('close',()=>{if(calls.get(p.id)===call)calls.delete(p.id)})}
   }
  }
  peer.on('call',c=>{
@@ -53,7 +71,7 @@ export async function connect(invite,profile,emit){
   c.on('stream',s=>{
    if(closed||incoming.get(c.peer)!==c)return
    let a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.srcObject=s;a.muted=silent||hushed.has(c.peer)
-   document.body.append(a);audio.set(c.peer,a);a.play().catch(()=>deliver({type:'notice',message:'Tap to enable voice playback.'}))
+   document.body.append(a);audio.set(c.peer,a);listenTo(c.peer,s);a.play().catch(()=>deliver({type:'notice',message:'Tap to enable voice playback.'}))
   })
   c.on('close',()=>{if(incoming.get(c.peer)===c)drop(c.peer)})
   c.answer()
@@ -136,14 +154,17 @@ export async function connect(invite,profile,emit){
    all(snapshot(cars,world,elapsed))
   }
  },1000/60)
+ const scratch=new Uint8Array(128)
  return {id,host,key,close,start,
+  // Who is talking right now, 0 to 1.
+  levels(){for(const [pid,n] of meters){n.getByteTimeDomainData(scratch);let s=0;for(const v of scratch)s+=(v-128)**2;levels[pid]=silent||hushed.has(pid)?0:Math.min(1,Math.sqrt(s/128)/22)}return levels},
   track(n){if(host&&phase==='lobby'){course=trackId(n);roster()}},
   hushed:pid=>hushed.has(pid),
   hush(pid){hushed.has(pid)?hushed.delete(pid):hushed.add(pid);const a=audio.get(pid);if(a)a.muted=silent||hushed.has(pid);return hushed.has(pid)},
  back(){if(host&&phase==='results'){phase='lobby';roster()}},
   input:v=>host?control(id,v):send(links.get(owner),{type:'control',...v}),
   listen(){silent=!silent;for(let a of audio.values()){a.muted=silent||[...audio].some(([k,v])=>v===a&&hushed.has(k));if(!silent)a.play().catch(()=>{})}return silent},
-  resume(){if(!silent)for(let a of audio.values())if(a.paused)a.play().catch(()=>{})},
+  resume(){ears?.resume?.().catch(()=>{});if(!silent)for(let a of audio.values())if(a.paused)a.play().catch(()=>{})},
   async voice(){
    if(stream)return stop()
    if(pending||closed)return

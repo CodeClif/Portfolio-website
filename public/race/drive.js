@@ -1,7 +1,8 @@
-import {draw,resetView,setTrack} from './scene.js'
-import {grid,loadout,update,step,finish,newWorld,tracks,trackId,restore,track} from './physics.mjs'
+import {draw,resetView,setTrack,setView,views,setQuality} from './scene.js'
+import {grid,loadout,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
+import {packSize} from './assets.js'
 import {connect,valid} from './rooms.js'
 const $=s=>document.querySelector(s),set=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const read=k=>{try{return localStorage.getItem('redline.'+k)}catch{}}
@@ -16,10 +17,23 @@ let world=null,course=trackId(+read('track')),shoot=false,beeps=0
 let cars=preview,me='me',elapsed=0,carry=0,last=0,nextInput=0,toastTimer,deadline,latest=0
 const keys={},touches=new Map()
 let steering=0,padId=null
+// Any standard gamepad: stick to steer, right trigger or A to boost, left trigger to drift, X or B to fire.
+let padHeld={}
+function gamepad(){
+ const g=[...(navigator.getGamepads?.()||[])].find(p=>p?.connected&&p.mapping==='standard');if(!g)return null
+ const b=i=>g.buttons[i]?.pressed||g.buttons[i]?.value>.3,x=g.axes[0]||0,once=(i,fn)=>{if(b(i)&&!padHeld[i])fn();padHeld[i]=b(i)}
+ once(3,()=>turnCamera(1));once(8,()=>room?.voice());once(9,()=>{if(!room)show(screen==='race'?'paused':'race')})
+ once(2,()=>shoot=true);once(1,()=>shoot=true)
+ const steer=Math.abs(x)>.09?Math.sign(x)*((Math.abs(x)-.09)/.91)**1.4:(b(15)?1:0)-(b(14)?1:0),used=steer||b(0)||b(7)||b(6)||b(5)
+ if(used)document.body.classList.add('desk')
+ return used?{steer,brake:!!(b(6)||b(4)),boost:!!(b(0)||b(7)||b(5))}:null
+}
+let wheelSoft=0
 const eased=x=>Math.sign(x)*Math.abs(x)**1.25
 function input(){
  const down=(type,...codes)=>[...touches.values()].includes(type)||codes.some(c=>keys[c])
- return {steer:padId!==null?eased(steering):+down('right','ArrowRight','KeyD')-down('left','ArrowLeft','KeyA'),brake:down('brake','ArrowDown','KeyS'),boost:down('boost','Space','ArrowUp','KeyW'),fire:shoot||down('fire','KeyF','Enter')}
+ const g=gamepad(),key=+down('right','ArrowRight','KeyD')-down('left','ArrowLeft','KeyA')
+ return {steer:padId!==null?eased(steering):g?g.steer:key,brake:!!g?.brake||down('brake','ArrowDown','KeyS'),boost:!!g?.boost||down('boost','Space','ArrowUp','KeyW'),fire:shoot||down('fire','KeyF','Enter')}
 }
 function clear(){touches.clear();padId=null;steering=0;$('#pad').classList.remove('on');$('#pad').style.setProperty('--steer',0);for(let key in keys)keys[key]=false;document.querySelectorAll('.on[data-input]').forEach(b=>b.classList.remove('on'))}
 function show(page){
@@ -29,7 +43,8 @@ function show(page){
  $('#pause').hidden=page!=='race'||!!room
  $('#leave').hidden=!room
  $('#exit').hidden=!!room||page==='race'
- $('#mic').hidden=$('#listen').hidden=!room
+ $('#mic').hidden=$('#listen').hidden=!room;$('#speakers').hidden=!room
+ $('#view').hidden=page!=='race';$('#settings').hidden=page!=='home'
  if(page==='home'||page==='lobby'){world=null;resetView();showTrack()}
  if(page!=='race')sound.drive()
 }
@@ -74,7 +89,7 @@ function launch(gridCars,id,n){
  course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
  resetView();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
  show('race')
- set('#tip',matchMedia('(pointer:coarse)').matches?'Slide your thumb to steer · gas is automatic':'A / D steer · S drift · Space boost · F fire')
+ set('#tip',matchMedia('(pointer:coarse)').matches?'Slide your thumb to steer · gas is automatic':'Get ready');set('#keys','A D steer　S drift　Space boost　F fire　C camera'+(room?'　M mic':'　Esc pause'))
 }
 function solo(){
  launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0',course)
@@ -99,7 +114,7 @@ $('#again').onclick=()=>room?room.back():solo()
 function status(text){set('#status',text)}
 function hangup(){
  generation++;room?.close();sound.talking(false);room=null;roster=[];busy=false;$('#create').disabled=$('#join').disabled=false
- set('#mic','Mic off');$('#mic').classList.remove('on');set('#listen','Voice on')
+ micLook(false);$('#listen').classList.remove('off');$('#speakers').replaceChildren()
  if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 }
 function home(){hangup();show('home')}
@@ -109,7 +124,7 @@ $('#friends').onclick=()=>{status("Host stays online. Direct connections may rev
 function events(m){
  if(m.type==='error'){hangup();show('multi');status(m.message);return}
  if(m.type==='notice')toast(m.message)
- if(m.type==='mic'){set('#mic',m.on?'Mic on':'Mic off');$('#mic').classList.toggle('on',m.on);sound.talking(m.on)}
+ if(m.type==='mic'){micLook(m.on);toast(m.on?'Mic on. Friends can hear you':'Mic off');sound.talking(m.on)}
  if(m.type==='roster'){
   roster=m.players;course=trackId(m.track)
   if(m.phase!=="lobby"){if(screen==="result"&&room.host){$("#again").disabled=false;set("#again","Back to room")}
@@ -147,9 +162,37 @@ async function openRoom(create){
 $('#create').onclick=()=>openRoom(true);$('#join').onclick=()=>openRoom(false)
 $('#start').onclick=()=>room?.start()
 $('#mic').onclick=()=>room?.voice()
-$('#listen').onclick=()=>set('#listen',room?.listen()?'Voice muted':'Voice on')
-document.addEventListener('pointerdown',()=>{sound.unlock();room?.resume()})
-function showSound(){set('#sound',sound.quiet()?'Sound off':'Sound on')}
+$('#listen').onclick=()=>{const off=!!room?.listen();$('#listen').classList.toggle('off',off);$('#listen').setAttribute('aria-label',off?"Friends' voices off":"Friends' voices on");toast(off?"Friends' voices off":"Friends' voices on")}
+function micLook(on){$('#mic').classList.toggle('on',on);$('#mic').classList.toggle('off',!on);$('#mic').setAttribute('aria-label',on?'Microphone on':'Microphone off')}
+micLook(false)
+// Names light up while a friend talks, and the engine drops so you can hear them.
+let talkShown='',ducked=false
+function speakers(){
+ if(!room?.levels)return
+ const lv=room.levels(),live=roster.filter(p=>p.id!==room.id&&(lv[p.id]||0)>.12),key=live.map(p=>p.id).join()
+ if(key!==talkShown){talkShown=key;$('#speakers').replaceChildren(...live.map(p=>{const e=document.createElement('span');e.textContent=p.name;e.style.setProperty('--n',colours[roster.indexOf(p)]);return e}))}
+ const on=live.length>0||$('#mic').classList.contains('on');if(on!==ducked){ducked=on;sound.talking(on)}
+}
+// Camera and graphics choices are remembered on this device.
+let cameraView=0,wanted=read('graphics')||'auto'
+function turnCamera(d,to){cameraView=setView(to??cameraView+d);store('camera',cameraView);document.body.dataset.view=cameraView;if(screen==='race')toast(views[cameraView]);segments()}
+$('#view').onclick=()=>turnCamera(1)
+const mb=n=>(n/1048576).toFixed(n<1048576?1:0)+' MB'
+const names={auto:'Auto',low:'Low',medium:'Medium',high:'High',ultra:'Ultra'}
+let using='medium'
+function segments(){
+ $('#quality').replaceChildren(...Object.entries(names).map(([k,label])=>{const b=document.createElement('button');b.textContent=label;b.className=k===wanted?'on':'';b.onclick=()=>{wanted=k;store('graphics',k);using=setQuality(k);segments()};return b}))
+ set('#qnote',wanted==='auto'?'Now on '+names[using]:({low:'Older phones, weak signal',medium:'Most phones',high:'Newer phones and laptops',ultra:'Gaming PCs, full screen resolution'})[wanted]+' · '+mb(packSize({low:0,medium:1,high:1,ultra:2}[wanted]))+' once')
+ $('#cameras').replaceChildren(...views.map((v,i)=>{const b=document.createElement('button');b.textContent=v;b.className=i===cameraView?'on':'';b.onclick=()=>turnCamera(0,i);return b}))
+}
+let cameFrom='home'
+const openSettings=()=>{cameFrom=screen;segments();show('prefs')}
+$('#settings').onclick=$('#tosettings').onclick=openSettings
+$('#done').onclick=()=>show(cameFrom==='paused'?'paused':'home')
+$('#sound2').onclick=()=>$('#sound').onclick()
+// iPhones only allow sound from the end of a touch, and a keyboard player may never touch at all.
+for(const e of ['pointerdown','touchend','click','keydown'])document.addEventListener(e,()=>{sound.unlock();room?.resume()},{passive:true})
+function showSound(){set('#sound',sound.quiet()?'Sound off':'Sound on');set('#sound2',sound.quiet()?'Sound off':'Sound on')}
 $('#sound').onclick=()=>{sound.toggle();showSound()};showSound()
 async function copy(value){try{await navigator.clipboard.writeText(value);toast('Copied')}catch{prompt('Copy your invitation',value)}}
 $('#copy').onclick=()=>copy(room.key)
@@ -161,8 +204,14 @@ $('#share').onclick=async()=>{
 $('#pause').onclick=()=>{if(!room)show('paused')}
 $('#resume').onclick=()=>{last=performance.now();show('race')}
 onkeydown=e=>{
+ if(screen==='home'&&e.code==='Enter'&&e.target===document.body){e.preventDefault();return solo()}
+ if(screen==='paused'&&e.code==='Escape')return $('#resume').click()
+ if(screen==='result'&&e.code==='Enter'&&e.target===document.body&&!$('#again').disabled){e.preventDefault();return $('#again').click()}
  if(screen!=='race')return
  if(e.code==='Escape'&&!room)return show('paused')
+ if(!e.repeat&&e.code==='KeyC')return turnCamera(1)
+ if(!e.repeat&&e.code==='KeyM')return room?.voice()
+ document.body.classList.add('desk')
  if(['Space','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault()
  sound.unlock();if(e.code==='KeyF'||e.code==='Enter')shoot=true
  keys[e.code]=true
@@ -183,7 +232,7 @@ function steerTo(e){
  steering=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/(reach*.86)))
  pad.style.setProperty('--steer',steering*reach)
 }
-pad.onpointerdown=e=>{e.preventDefault();if(padId!==null)return;padId=e.pointerId;try{pad.setPointerCapture(padId)}catch{};pad.classList.add('on');steerTo(e)}
+pad.onpointerdown=e=>{e.preventDefault();if(e.pointerType==='touch')document.body.classList.remove('desk');if(padId!==null)return;padId=e.pointerId;try{pad.setPointerCapture(padId)}catch{};pad.classList.add('on');steerTo(e)}
 pad.onpointermove=e=>{if(e.pointerId===padId)steerTo(e)}
 for(let b of document.querySelectorAll('[data-input]'))b.onpointerdown=e=>{
  e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}
@@ -206,7 +255,7 @@ function play(dt,now){
    carry=Math.min(.1,carry+dt)
    while(carry>=step){if(!mine.wreck)update([mine],{[me]:held},elapsed);carry-=step}
   }
-  const ahead=Math.min(.12,(now-latest)/1000)
+  const ahead=Math.min(.35,(now-latest)/1000)
   for(let a of cars)if(a.goal){
    const rate=a===mine&&!mine.wreck&&!mine.done?5:22,ease=1-Math.exp(-dt*rate)
    for(let [k,v] of Object.entries(a.goal)){
@@ -214,6 +263,7 @@ function play(dt,now){
     if((k==='flip'||k==='yaw'||k==='x'&&a.ghost>2.2)&&Math.abs(target-a[k])>2.5)a[k]=target
     else a[k]+=(target-a[k])*ease
    }
+   if(a!==mine)settle(a)
   }
  }else{
   carry+=dt;const controls={[me]:input()}
@@ -232,6 +282,8 @@ function play(dt,now){
  }
  world.events=[]
  sound.drive(mine,!mine.done,!!track.wind)
+ if(now-lastTalk>120){lastTalk=now;speakers()}
+ $('#hud').classList.toggle('weak',!!room&&now-latest>900)
  const n=elapsed<0?Math.ceil(-elapsed):0
  if(n!==beeps){if(n||beeps)sound.beep(!n);beeps=n}
  const slot=$('#fire');if(slot.dataset.item!==String(mine.item)){
@@ -255,10 +307,13 @@ function play(dt,now){
 function frame(now){
  let dt=Math.min(.22,(now-last)*.001);last=now
  if(screen==='race')play(dt,now)
- else if(screen!=='paused'&&now-lastMenu>60){draw(now*.001,dt,preview,'me',true);lastMenu=now}
+ else if(screen!=='paused'&&now-lastMenu>60){draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers()}
  requestAnimationFrame(frame)
 }
-let lastMenu=0
+let lastMenu=0,lastTalk=0
+if(matchMedia('(pointer:fine)').matches&&!matchMedia('(pointer:coarse)').matches)document.body.classList.add('desk')
+turnCamera(0,+read('camera')||0)
+using=setQuality(wanted,now=>{using=now;segments()});segments()
 const invite=new URLSearchParams(location.hash.slice(1)).get('join')
 show(invite?'multi':'home')
 if(invite){$('#code').value=invite.slice(0,8);status('You have an invite. Enter a name and tap Join. Drivers connect directly.')}

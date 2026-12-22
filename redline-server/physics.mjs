@@ -203,7 +203,7 @@ export function update(cars,controls,time,dt=step,w=null){
   a.fuel=clamp(a.fuel+dt*(a.power?-.30:a.drift?.24:input.boost?0:.049),0,1)
   if(a.grounded&&!a.wreck){
    const edge=clamp((abs(a.x)-6.5)/1.6,0,1)
-   const target=(a.bot?36.4+a.i*.4+(pace===null?0:clamp((pace-a.z)*.07,-4.5,4)):36.6+engine*1.35)+(a.power?14:0)-(a.burn?5:0)-(1-a.health)*3
+   const target=(a.bot?35.7+a.i*.35+(pace===null?0:clamp((pace-a.z)*.07,-4.5,4)):36.6+engine*1.35)+(a.power?14:0)-(a.burn?5:0)-(1-a.health)*3
    let accel=(12.5+engine*1.1)*(1-(a.v/target)**2)+(a.power?10:0)-edge*a.v*.15-a.wet*a.v*.95
    accel-=abs(a.turn)*a.v*(a.drift?.10:.045)+9.81*sin(a.pitch)
    if(a.spin)accel=min(accel,-4)
@@ -308,20 +308,22 @@ export function update(cars,controls,time,dt=step,w=null){
 // Compact wire format shared by the browser host, the race server and every guest.
 const moving=['x','z','y','v','vx','pitch','roll','turn','yaw','flip']
 const status=['fuel','land','done','health','burn','spin','spinDir','slick','shield','wreck','ghost','item','rounds','wrecks']
-const round=x=>Math.round(x*1000)/1000
+const round=x=>Math.round(x*100)/100
 export function snapshot(cars,w,t){
- const m={type:'frame',t:round(t),cars:cars.map(a=>[a.i,...moving.map(k=>round(a[k])),...status.map(k=>round(a[k])),+a.power,+a.drift,...a.wheels.map(round)]),
+ const m={type:'frame',t:round(t),cars:cars.map(a=>[a.i,...moving.map(k=>round(a[k])),...status.map(k=>round(a[k])),+a.power,+a.drift]),
   shots:w.shots.map(s=>[s.n,...[s.x,s.z,s.y,s.v].map(round)]),mines:w.mines.map(s=>[s.n,round(s.x),round(s.z)]),
   used:w.boxes.flatMap((b,i)=>b.until>t?[i]:[]),gone:w.hazards.flatMap((h,i)=>h.gone?[i]:[]),events:w.events.map(e=>({...e,x:round(e.x),y:round(e.y),z:round(e.z)}))}
  w.events=[];return m
 }
+// Wheel travel follows from the ground, so it never needs to cross the network.
+export function settle(a){for(let i=0;i<4;i++){const x=i<2?-1.21:1.21,z=i%2?-1.34:1.34;a.wheels[i]=clamp(ground(a.x+x,a.z+z)-a.y-a.pitch*z-a.roll*x,-.24,.22)}}
 export function restore(m,cars,w){
  for(const row of m.cars){
   const a=cars.find(c=>c.i===row[0]);if(!a)continue
   a.goal=Object.fromEntries(moving.map((k,i)=>[k,row[i+1]]))
   status.forEach((k,i)=>a[k]=row[i+1+moving.length])
   const n=1+moving.length+status.length
-  a.power=!!row[n];a.drift=!!row[n+1];a.wheels=row.slice(n+2)
+  a.power=!!row[n];a.drift=!!row[n+1]
  }
  w.shots=m.shots.map(([n,x,z,y,v])=>({n,x,z,y,v}));w.mines=m.mines.map(([n,x,z])=>({n,x,z}))
  w.boxes.forEach((b,i)=>b.until=m.used.includes(i)?1e9:-9);w.hazards.forEach((h,i)=>h.gone=m.gone.includes(i))

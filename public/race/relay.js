@@ -2,7 +2,7 @@
 export function connectServer(endpoint,invite,profile,emit){
  const ws=new WebSocket(endpoint)
  ws.binaryType='arraybuffer'
- let ctx,mic,source,worklet,loading=false,quiet=false,closed=false,queue=[],order=[];const hushed=new Set()
+ let ctx,mic,source,worklet,loading=false,quiet=false,closed=false,queue=[],order=[];const levels={};const hushed=new Set()
  const send=m=>{if(ws.readyState===1)ws.send(JSON.stringify(m))}
  function stop(){
   if(mic)mic.getTracks().forEach(t=>t.stop())
@@ -16,10 +16,11 @@ export function connectServer(endpoint,invite,profile,emit){
  const link={
   track:n=>send({type:'track',n}),hushed:pid=>hushed.has(pid),
   hush(pid){hushed.has(pid)?hushed.delete(pid):hushed.add(pid);return hushed.has(pid)},
+  levels(){for(const k in levels)levels[k]*=.82;return levels},
   id:null,key:null,host:false,close,
   start:()=>send({type:'start'}),back:()=>send({type:'back'}),input:v=>send({type:'control',...v}),
   listen(){quiet=!quiet;send({type:'sound',silent:quiet});return quiet},
-  resume(){if(!ctx&&globalThis.AudioContext)ctx=new AudioContext();if(ctx?.state==='suspended')ctx.resume().catch(()=>{})},
+  resume(){if(!ctx&&globalThis.AudioContext)ctx=new AudioContext();if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})},
   async voice(){
    if(mic)return stop()
    if(loading||closed)return
@@ -49,11 +50,12 @@ export function connectServer(endpoint,invite,profile,emit){
    const when=Math.max(ctx.currentTime+.012,queue[slot]||0)
    if(when>ctx.currentTime+.22)return
    const clip=ctx.createBuffer(1,320,16000),out=clip.getChannelData(0)
+   let peak=0;for(let i=0;i<320;i+=8)peak=Math.max(peak,Math.abs(bytes[i+1]-128)/127);levels[order[slot]]=Math.max(levels[order[slot]]||0,Math.max(0,peak-.25)*1.4)
    for(let i=0;i<320;i++){let x=(bytes[i+1]-128)/127;out[i]=Math.sign(x)*(256**Math.abs(x)-1)/255}
    const player=ctx.createBufferSource();player.buffer=clip;player.connect(ctx.destination);player.start(when);queue[slot]=when+.02;return
   }
   const m=JSON.parse(e.data)
-  if(m.type==='welcome'){clearTimeout(timer);link.key=m.code;link.id=m.id;return}
+  if(m.type==='welcome'){clearTimeout(timer);link.resume();link.key=m.code;link.id=m.id;return}
   if(m.type==='error')return error(m.message)
   if(m.type==='roster'){order=m.players.map(p=>p.id);link.host=link.id===m.players[0].id}
   emit(m)
