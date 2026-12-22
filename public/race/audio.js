@@ -43,7 +43,7 @@ export function unlock(){
  if(ctx){if(ctx.state!=='running')ctx.resume().catch(()=>{});return}
  const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Context)return
  ctx=new Context({latencyHint:'interactive'});out=ctx.createGain();out.gain.value=muted?0:.9
- const limit=ctx.createDynamicsCompressor();limit.threshold.value=-13;limit.ratio.value=5;limit.attack.value=.004;limit.release.value=.16;out.connect(limit);limit.connect(ctx.destination)
+ const limit=ctx.createDynamicsCompressor();limit.threshold.value=-13;limit.ratio.value=5;limit.attack.value=.004;limit.release.value=.16;const trim=ctx.createGain();trim.gain.value=.78;out.connect(limit);limit.connect(trim);trim.connect(ctx.destination)
  const sr=ctx.sampleRate;noise=ctx.createBuffer(1,sr*2,sr);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=random()*2-1
  // Dirt under the tyres: thousands of small stones, not a steady hiss.
  const gravel=ctx.createBuffer(1,sr*2,sr),q=gravel.getChannelData(0);let low=0
@@ -57,7 +57,7 @@ export function unlock(){
  wall.buffer=room
  const loop=(buffer,type,f,q,to=out)=>{const s=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=buffer;s.loop=true;b.type=type;b.frequency.value=f;b.Q.value=q;g.gain.value=0;s.connect(b);b.connect(g);g.connect(to);s.start(0,random());return {s,b,g}}
  const hum=(type,to=body)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;g.gain.value=0;o.connect(g);g.connect(to);o.start();return {o,g}}
- layer={dirt:loop(gravel,'lowpass',3800,.3),slide:loop(gravel,'bandpass',1900,.5),wind:loop(noise,'lowpass',420,.3),intake:loop(noise,'bandpass',900,1.1,body),spool:loop(noise,'bandpass',5200,3,body),turbo:hum('sine'),blower:hum('sawtooth'),blower2:hum('triangle'),cogs:hum('triangle')}
+ layer={gale:loop(noise,'lowpass',300,.9),howl:loop(noise,'bandpass',420,7),rain:loop(gravel,'highpass',3200,.4),dirt:loop(gravel,'lowpass',3800,.3),slide:loop(gravel,'bandpass',1900,.5),wind:loop(noise,'lowpass',420,.3),intake:loop(noise,'bandpass',900,1.1,body),spool:loop(noise,'bandpass',5200,3,body),turbo:hum('sine'),blower:hum('sawtooth'),blower2:hum('triangle'),cogs:hum('triangle')}
 }
 export function toggle(){muted=!muted;try{localStorage.setItem('redline.quiet',muted?'1':'0')}catch{};if(out)out.gain.setTargetAtTime(muted?0:.9*duck,ctx.currentTime,.05);return muted}
 // Lower the engine while friends are talking.
@@ -101,7 +101,7 @@ export function drive(a,racing,scene={}){
  if(!ctx||ctx.state!=='running')return
  if(!racing||!a){silence();return}
  demo=null
- const {cars=[a],windy=false,view=0,walls=false,wait=0,t:now=0}=scene,t=ctx.currentTime,set=(p,v,k=.05)=>p.setTargetAtTime(v,t,k),v=cast(a.car),e=engines[a.car],inside=view===3
+ const {twisters=[],cars=[a],windy=false,view=0,walls=false,wait=0,t:now=0}=scene,t=ctx.currentTime,set=(p,v,k=.05)=>p.setTargetAtTime(v,t,k),v=cast(a.car),e=engines[a.car],inside=view===3
  if(!v||v.kind!==a.car)return
  // On the grid drivers blip the throttle, then hold the revs as the lights go out.
  let turn=a.rpm,gas=a.throttle
@@ -119,6 +119,9 @@ export function drive(a,racing,scene={}){
  set(layer.dirt.g.gain,down?min(.2,s*.25)*(inside?.7:1):.0);set(layer.dirt.s.playbackRate,.55+s*.95);set(layer.dirt.b.frequency,1000+s*3400)
  set(layer.slide.g.gain,down?(a.drift||a.spin?.62:min(.22,abs(a.vx)*.018)):0,.07);set(layer.slide.s.playbackRate,.8+s*.6)
  set(layer.wind.g.gain,min(.18,s*s*.15)*(inside?.6:1)+(windy?.07:0));set(layer.wind.b.frequency,(windy?520:300)+s*900)
+ // The tornado is felt before it is seen: a low roar with a howl on top.
+ const reach=twisters.reduce((m,s)=>max(m,1/(1+(abs(s.z-a.z)/34)**1.5)*clamp(s.age*1.4,0,1)*clamp((6.5-s.age)*1.5,0,1)),0)
+ set(layer.gale.g.gain,reach*1.5,.2);set(layer.gale.b.frequency,150+420*reach,.2);set(layer.howl.g.gain,reach*.55,.2);set(layer.howl.b.frequency,360+170*sin(now*1.7)+90*sin(now*4.1)+260*reach,.1);set(layer.rain.g.gain,a.storm>0?.3:0,.2)
  // Rivals come past with their own engines, placed left or right, rising in pitch as they close in.
  const near=cars.filter(c=>c!==a&&!c.done&&!c.wreck&&abs(c.z-a.z)<90).sort((p,q)=>abs(p.z-a.z)-abs(q.z-a.z)).slice(0,4)
  for(const c of near){
@@ -135,6 +138,8 @@ export function drive(a,racing,scene={}){
  }
  for(const [id,r] of rivals)if(!near.some(c=>c.id===id)){if(cars.some(c=>c.id===id))set(r.v.sum.gain,0,.12);else{hush(r.v);r.pan.disconnect();rivals.delete(id)}}
 }
+// Thunder: a crack, then rolling echoes that lose their edge.
+function thunder(at,vol){hiss(at,.35,2600,200,.7*vol);for(let i=0;i<5;i++)hiss(at+.12+i*(.22+random()*.16),1.1+random()*.7,420-i*50,45,vol*.75/(1+i*.55))}
 function hiss(at,len,from,to,vol,type='lowpass'){
  const s=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noise;b.type=type
  b.frequency.setValueAtTime(from,at);b.frequency.exponentialRampToValueAtTime(to,at+len);g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.001,at+len)
@@ -156,9 +161,19 @@ export function hear(e,me){
  if(e.k==='skid')hiss(t,.6,1500,900,.25*v,'bandpass')
  if(e.k==='splash'){hiss(t,.75,3600,420,.5*v);hiss(t+.05,.4,1100,180,.35*v)}
  if(e.k==='steam')hiss(t,1.1,5200,2600,.22*v,'bandpass')
+ if(e.k==='twister'){thunder(t,.8);tone(t,1.6,60,34,.5)}
+ if(e.k==='shock'){tone(t,.8,150,26,.9*v);hiss(t,.7,900,90,.7*v);hiss(t,.35,7000,900,.25*v,'bandpass')}
+ if(e.k==='storm')thunder(t,.45*v)
+ if(e.k==='zap'){hiss(t,.09,9000,3000,.8*v,'highpass');thunder(t+.03,.75*v)}
+ if(e.k==='smash'){hiss(t,.4,3000,120,.8*v);tone(t,.4,110,30,.9*v);for(const f of [310,547,905,1460])tone(t,.5,f,f*.9,.12*v)}
+ if(e.k==='lift')hiss(t,1.5,300,2400,.45*v,'bandpass')
  if(e.k==='block')tone(t,.45,900,260,.25*v,'triangle')
  if(!mine)return
  if(e.k==='pick'){tone(t,.1,520,520,.14,'square');tone(t+.08,.16,780,780,.14,'square')}
+ if(e.k==='ram'){tone(t,.35,70,190,.5,'sawtooth');hiss(t,.3,500,2600,.25,'bandpass')}
+ if(e.k==='turbo'||e.k==='draft'||e.k==='start'){const n=e.n??1;hiss(t,.45+.2*n,500,2800+900*n,.24+.07*n,'bandpass');pop(.35+.15*n,1+n)}
+ if(e.k==='stunt')for(let i=0;i<=min(3,e.n);i++)tone(t+i*.075,.22,523*[1,1.26,1.5,2][i],523*[1,1.26,1.5,2][i],.13,'triangle')
+ if(e.k==='flop'){hiss(t,.3,2400,200,.5);tone(t,.3,90,40,.6)}
  if(e.k==='shield')tone(t,.5,240,720,.2,'triangle')
  if(e.k==='nitro'){hiss(t,1.1,600,4600,.5,'bandpass');pop(.8,2)}
  if(e.k==='drop')tone(t,.12,220,120,.3,'square')

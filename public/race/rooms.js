@@ -142,7 +142,7 @@ export async function connect(invite,profile,emit){
   const t=(performance.now()-started)/1000-3
   for(let a of cars)if(elapsed-inputs[a.id]?.at>.65)delete inputs[a.id]
   for(let i=0;i<72&&elapsed+step<=t;i++){
-   if(elapsed>=0){update(cars,inputs,elapsed,step,world);for(const k in inputs)inputs[k].fire=false}
+   update(cars,inputs,elapsed,step,world);if(elapsed>=0){for(const k in inputs)inputs[k].fire=false}
    elapsed+=step
   }
   if(cars.some(a=>a.done))deadline=Math.min(deadline,elapsed+20)

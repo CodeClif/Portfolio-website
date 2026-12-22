@@ -1,5 +1,5 @@
 import * as T from './three.js'
-import {road,angle,base,hill,ground,closed as walled,ponds,soak,depth,track,finish,useTrack} from "./physics.mjs"
+import {road,angle,base,hill,ground,closed as walled,ponds,soak,depth,stage,track,finish,useTrack} from "./physics.mjs"
 import {icons,itemColours} from "./icons.js"
 import {load,upgrade} from "./assets.js"
 const $=s=>document.querySelector(s),canvas=$('canvas')
@@ -684,11 +684,61 @@ const mark=k=>tex(128,128,c=>{
  c.fillStyle=g;c.fillRect(0,0,128,128);c.translate(30,30);c.scale(68/24,68/24);c.fillStyle=itemColours[k];c.fill(new Path2D(icons[k]),'evenodd')
 })
 const shaft=tex(32,128,c=>{const g=c.createLinearGradient(0,0,0,128);g.addColorStop(0,'#fff0');g.addColorStop(1,'#fff');c.fillStyle=g;c.fillRect(0,0,32,128);c.globalCompositeOperation='destination-in';const h=c.createLinearGradient(0,0,32,0);h.addColorStop(0,'#0000');h.addColorStop(.5,'#000');h.addColorStop(1,'#0000');c.fillStyle=h;c.fillRect(0,0,32,128)})
-const badges=[1,2,3,4].reduce((o,k)=>(o[k]=new T.SpriteMaterial({map:mark(k),color:new T.Color(1.6,1.6,1.6),fog:false}),o),[])
-const shafts=itemColours.map(c=>c&&basic({map:shaft,color:new T.Color(c).multiplyScalar(1.7),transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}))
-const halos=itemColours.map(c=>c&&basic({map:soot,color:new T.Color(c).multiplyScalar(1.4),transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false}))
+const badges=[1,2,3,4,5,6,7,8,9].reduce((o,k)=>(o[k]=new T.SpriteMaterial({map:mark(k),color:new T.Color(1.6,1.6,1.6),fog:false}),o),[])
+const shaftTint=c=>c==='#ffffff'?'#ffb347':c
+const shafts=itemColours.map(shaftTint).map(c=>c&&basic({map:shaft,color:new T.Color(c).multiplyScalar(1.7),transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}))
+const halos=itemColours.map(shaftTint).map(c=>c&&basic({map:soot,color:new T.Color(c).multiplyScalar(1.4),transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false}))
 const drum=lit({map:kit.barrel,roughness:.55,metalness:.35})
 const oily=lit({color:0x07070b,roughness:.06,metalness:.85,transparent:true,alphaMap:tex(128,128,c=>{c.fillStyle='#000';c.fillRect(0,0,128,128);c.fillStyle='#fff';c.filter='blur(3px)';for(let i=0;i<15;i++){c.beginPath();c.ellipse(64+rnd(26),64+rnd(26),12+Math.random()*18,9+Math.random()*15,0,0,7);c.fill()}}),polygonOffset:true,polygonOffsetFactor:-2,depthWrite:false})
+const padGlow=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-3,uniforms:{t:{value:0}},vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'varying vec2 q;uniform float t;void main(){float y=(1.-q.y)*3.-abs(q.x-.5)*1.1,f=fract(y+t*2.4),a=smoothstep(.0,.08,f)*smoothstep(.52,.44,f);float e=smoothstep(0.,.1,q.x)*smoothstep(1.,.9,q.x)*smoothstep(0.,.08,q.y)*smoothstep(1.,.92,q.y);gl_FragColor=vec4(vec3(2.6,1.25,.22)*(a*.95+.10)*e,1.);}'})
+// A tornado: nested walls of turning dust hung from a dark cloud, lit from the sun side.
+const twisterMat=(speed,tint,dens)=>new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{t:{value:0},grow:{value:1},tint:{value:new T.Color(...tint)},haze:{value:new T.Color()},thick:{value:.006}},
+ vertexShader:`uniform float t,grow;varying vec2 q;varying float h,rim,dist,side;void main(){h=uv.y;float a=uv.x*6.28318,r=mix(2.3,4.4,h)+16.*pow(h,2.3)+2.6*exp(-h*26.);r*=1.+.10*sin(h*17.-t*5.)+.06*sin(a*3.+t*4.+h*9.);r*=mix(.35,1.,grow);
+  vec3 p=vec3(cos(a)*r,h*64.,sin(a)*r);p.x+=(sin(h*4.2-t*1.7)*3.2+sin(h*9.+t*2.3)*.9)*h;p.z+=cos(h*3.7-t*1.3)*2.8*h;p.y+=(1.-grow)*52.*(1.-h);
+  q=vec2(cos(a),sin(a));vec4 m=modelViewMatrix*vec4(p,1.);vec3 n=normalize(normalMatrix*vec3(q.x,-.35*h,q.y));rim=abs(dot(n,normalize(-m.xyz)));side=dot(normalize(vec3(q.x,.2,q.y)),normalize(vec3(-.7,.5,.3)));dist=length(m.xyz);gl_Position=projectionMatrix*m;}`,
+ fragmentShader:`uniform float t,thick,grow;uniform vec3 tint,haze;varying vec2 q;varying float h,rim,dist,side;${noiseGLSL}
+ void main(){float w=t*${speed}+h*5.;vec2 k=mat2(cos(w),-sin(w),sin(w),cos(w))*q;float n=fbm(k*2.4+vec2(h*9.-t*1.4,h*3.)),f=fbm(k*6.+vec2(h*22.-t*3.,-h*7.));
+  float a=smoothstep(.22,.72,n*.72+f*.42)*smoothstep(.05,.55,rim)*smoothstep(1.,.86,h)*smoothstep(0.,.02,h)*${dens};
+  vec3 c=tint*(.34+.75*smoothstep(-.6,.9,side)+.45*(f-.4))*mix(1.15,.62,h);c=mix(c,haze,(1.-exp(-thick*thick*dist*dist*.45)));gl_FragColor=vec4(max(c,0.),a*grow);}`})
+const cone=new T.CylinderGeometry(1,1,1,40,34,true)
+const twisters=[0,1].map(()=>{const g=group();g.visible=false;g.walls=[[7,[.46,.33,.23],'.96',1],[4.6,[.60,.44,.31],'.62',1.35],[9.5,[.26,.18,.13],'.9',.55]].map(([s,c,d,k],i)=>{const m=new T.Mesh(cone,twisterMat(s+'.'.repeat(Number.isInteger(s)?1:0),c,d));m.scale.set(k,1,k);m.frustumCulled=false;m.renderOrder=3+i;g.add(m);return m});
+ const lid=new T.Mesh(new T.PlaneGeometry(280,280),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{t:{value:0},grow:{value:0}},vertexShader:'varying vec2 q;void main(){q=position.xy/140.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`varying vec2 q;uniform float t,grow;${noiseGLSL} void main(){float l=length(q),w=t*.5+2.6*log(l+.06);vec2 k=mat2(cos(w),-sin(w),sin(w),cos(w))*q;float n=fbm(k*5.),f=fbm(k*13.+4.);vec3 c=mix(vec3(.030,.026,.028),vec3(.20,.165,.15),n*.75+f*.4);gl_FragColor=vec4(c,smoothstep(1.,.30,l+.35*(n-.5))*grow*.97);}`}))
+ lid.rotation.x=PI/2;lid.position.y=61;lid.renderOrder=2;lid.frustumCulled=false;g.add(lid);g.lid=lid;return g})
+let gloom=0,shown=0,strike=0
+// Lightning: a fresh jagged path every strike.
+const bolt=(()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(14*2*3),3));const ix=[];for(let i=0;i<13;i++)ix.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);g.setIndex(ix);const m=new T.Mesh(g,basic({color:new T.Color(7,8,13),transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,fog:false}));m.frustumCulled=false;m.visible=false;scene.add(m);return m})()
+function lightning(x,y,z,k=1){
+ const p=bolt.geometry.attributes.position;let ox=rnd(3)
+ for(let i=0;i<14;i++){const u=i/13,w=.05+.16*u;ox+=rnd(1.9)*(1-abs(u-.5));const px=x+ox*(1-u),py=y+(1-u)*46;p.setXYZ(i*2,px-w,py,z);p.setXYZ(i*2+1,px+w,py,z)}
+ p.needsUpdate=true;bolt.visible=true;strike=k
+}
+// Shockwave: a bubble of air and a ring of dirt racing outwards.
+const waves=[0,1].map(()=>{const m=new T.Mesh(new T.SphereGeometry(1,32,16,0,PI*2,0,PI/2),new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{k:{value:0}},vertexShader:'varying float f,h;void main(){h=position.y;vec4 p=modelViewMatrix*vec4(position,1.);f=1.-abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz)));gl_Position=projectionMatrix*p;}',fragmentShader:'varying float f,h;uniform float k;void main(){gl_FragColor=vec4(vec3(.72,.5,1.25)*(pow(f,4.)*.9+pow(smoothstep(.26,0.,h),2.)*.62)*(1.-k)*(1.-k),1.);}'}));m.visible=false;m.age=9;m.frustumCulled=false;m.renderOrder=5;scene.add(m);return m})
+// Sky, sun and haze all sink together when the weather turns.
+function weather(t,dt,w){
+ const z=me.z,near=w?w.twisters.filter(s=>s.z>z-60&&s.z<z+300):[]
+ gloom+=((near.length||me.storm>0?1:0)-gloom)*(1-exp(-dt*(near.length||me.storm>0?2.6:1.1)));strike*=exp(-dt*7);if(strike<.25)bolt.visible=false
+ if(abs(gloom-shown)>.004||gloom<.004&&shown){
+  if(gloom<.004)gloom=0;shown=gloom;const u=sky.material.uniforms,g=gloom,mix3=(k,c)=>u[k].value.setRGB(...look[k].map((v,i)=>v*(1-g)+c[i]*g*(look.stars?.4:1)),T.LinearSRGBColorSpace)
+  mix3('low',[.40,.33,.27]);mix3('high',[.12,.12,.14]);mix3('puffs',[.24,.21,.20]);mix3('halo',[.05,.04,.03]);sun.intensity=look.power*(1-(look.stars?.35:.74)*g);scene.environmentIntensity=look.sky*(1-(look.stars?.12:.42)*g)
+  scene.fog.color.set(look.fog).lerp(stormHaze,g*.8);water.uniforms.haze.value.copy(scene.fog.color);horizon.material.color.set(look.skyline).multiplyScalar(1-.80*g)
+ }
+ twisters.forEach((g,i)=>{
+  const s=near[i];g.visible=!!s;if(!s)return
+  const x=road(s.z)+s.x,grow=clamp(s.age*1.35,0,1)*clamp((6.5-s.age)*1.6,0,1);g.position.set(x,hill(s.z)-.2,-s.z)
+  for(const m of [...g.walls,g.lid]){m.material.uniforms.t.value=t;m.material.uniforms.grow.value=grow}
+  for(const m of g.walls){m.material.uniforms.haze.value.copy(scene.fog.color);m.material.uniforms.thick.value=look.thick}
+  for(let n=0;n<3;n++)if(Math.random()<dt*46){const a=Math.random()*6.28,r=2.6+Math.random()*4.4;soots.emit(x+cos(a)*r,hill(s.z)+.4,-s.z+sin(a)*r,-sin(a)*13,2+Math.random()*7,cos(a)*13-18,2.6,4.6,.7+Math.random()*.5,0x7a583d,.62)}
+  if(Math.random()<dt*36){const a=Math.random()*6.28;spray.emit(x+cos(a)*3,hill(s.z)+.6,-s.z+sin(a)*3,-sin(a)*15,7+Math.random()*9,cos(a)*15-20,.30+Math.random()*.4,.1,.9,debris,.95)}
+  if(Math.random()<dt*.55)lightning(x+rnd(26),hill(s.z)+16,-s.z-20-Math.random()*50,.8)
+  const d=abs(s.z-z);if(d<46)shake=max(shake,.42*(1-d/46))
+ })
+ for(const m of waves){m.age+=dt;const k=m.age/.62;m.visible=k<1;if(k<1){const r=17*(1-(1-k)**2.4);m.scale.set(r,r*.42,r);m.material.uniforms.k.value=k}}
+ padGlow.uniforms.t.value=t
+}
+const stormHaze=new T.Color(0x5d4c3f),debris=new T.Color(.25,.15,.09),sparkTones=[null,0xffd98a,0xff7b2e,0xff3d7f]
 const mineGeo=(()=>{const b=batch();b.tube(iron,.62,[0,0,0],[0,.2,0]);b.tube(black,.42,[0,.2,0],[0,.31,0]);for(let i=0;i<6;i++)b.box(alloy,cos(i*PI/3)*.62,.13,sin(i*PI/3)*.62,.17,.17,.17,0,-i*PI/3);return b.build(new T.Group()).geometry})()
 const redEye=basic({color:0xff3020}),shots=Array.from({length:10},()=>{const m=mesh(scene,new T.SphereGeometry(.36,10,8),basic({color:0xfff0b0,fog:false}),0,0,0,false);m.visible=false;return m})
 function furnish(w){
@@ -702,7 +752,10 @@ function furnish(w){
  }
  for(const h of w.hazards){
   const y=hill(h.z),x=road(h.z)+h.x;let m
-  if(h.kind==='slick'){
+  if(h.kind==='pad'){
+   const g=surface(4,10,(i,j)=>{const z=h.z+3.6-j*.72,dx=(i-2)*.95;return [road(z)+h.x+dx,ground(h.x+dx,z)+.02,-z,i/4,1-j/10,1]})
+   m=mesh(props,g,padGlow,0,0,0,false);m.userData.own=true;m.renderOrder=1
+  }else if(h.kind==='slick'){
    const g=surface(8,8,(i,j)=>{const z=h.z+2.7-j*.675,dx=(i-4)*.72;return [road(h.z)+h.x+dx,ground(h.x+dx,z)-.005,-z,i/8,1-j/8,1]})
    m=mesh(props,g,oily,0,0,0,false);m.userData.own=true;m.renderOrder=1
   }else if(h.kind==='rock'){m=mesh(props,kit.models.boulderA,cliffs.boulderA,x,y-.1,-h.z);m.scale.set(1.12,1.05,1.05);m.rotation.y=h.z}
@@ -720,6 +773,8 @@ const dress=r=>{r.dome=(()=>{const m=mesh(r.root,new T.SphereGeometry(2.5,28,18)
  b.box(black,0,2.02,.12,.9,.12,1);for(const s of [-1,1]){b.tube(iron,.13,[s*.27,2.2,.75],[s*.27,2.2,-1.05]);b.tube(0xc7601c,.17,[s*.27,2.2,-1.05],[s*.27,2.2,-1.3])}
  b.build(g);g.visible=false;return g
  })()
+ r.plow=(()=>{const g=group(r.body),b=batch();for(const s of [-1,1])b.box(iron,s*.62,.62,-2.62,1.35,.62,.12,-.25,s*.42,0);b.box(alloy,0,.62,-2.98,.16,.86,.2,-.2);b.build(g);const hot=basic({color:new T.Color(5,.9,.35),transparent:true,opacity:.9,fog:false});g.hot=[-1,1].map(s=>{const m=mesh(g,cube,hot,s*.62,.42,-2.74,false);m.scale.set(1.3,.10,.08);m.rotation.y=s*.42;return m});g.visible=false;return g})()
+ r.glow=[-1,1].map(s=>{const m=mesh(r.root,panel,basic({map:soot,color:0xffffff,transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false,fog:false}),s*1.25,.22,2.0,false);m.scale.set(1.5,1.1,1);m.visible=false;return m})
  r.jets=[-1,1].map(side=>{
   const flame=mesh(r.body,new T.ConeGeometry(.13,1.15,14,1,true),basic({color:blueFlame.clone(),transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false}),side*.47,.52,2.95,false)
   flame.rotation.x=PI/2;flame.receiveShadow=false;return flame
@@ -772,7 +827,7 @@ function battle(t,dt,w){
  bubble.uniforms.t.value=t
  for(const a of cars){
   const r=racerOf(a),on=r.root.visible,x=road(a.z)+a.x
-  r.dome.visible=on&&a.shield>0&&(a.shield>1.2||t*9%1>.4);r.gun.visible=a.item===1
+  r.dome.visible=on&&a.shield>0&&(a.shield>1.2||t*9%1>.4);r.gun.visible=a.item===1;{const n=a.drift?stage(a.charge):0;for(const m of r.glow){m.visible=n>0;if(n){m.material.color.set(sparkTones[n]).multiplyScalar(1.5);const k=1+.35*Math.random()+.2*n;m.scale.set(.85*k,.6*k,1)}}}r.plow.visible=a.ram>0&&(a.ram>1.2||t*9%1>.4)
   nameplate(r,a,on&&a!==me&&!a.bot&&!!a.name&&a.id!=='a'&&a.id!=='b')
   if(!on||!tick)continue
   if(a.v>4&&!a.wreck)for(const s of [-1,1])for(const f of [1.34,-1.34]){
@@ -780,6 +835,11 @@ function battle(t,dt,w){
    drench(road(wz)+wx+s*.25,hill(wz)-.05,-wz,s,a.v,f>0?(a===me?3:2):1)
    if(Math.random()<.4)ripple(road(wz)+wx,-wz,.55)
   }
+  // Drift sparks step from gold to orange to pink as the boost builds.
+  if(a.drift&&stage(a.charge))for(const s of [-1,1])for(let i=0;i<4;i++)fire.emit(x+s*1.25+rnd(.2),a.y+.25,-a.z+2.1+rnd(.3),s*(1+Math.random()*4.2),1.6+Math.random()*4.4,-a.v*(.55+Math.random()*.2),.34+.10*stage(a.charge),0,.16+Math.random()*.24,sparkTones[stage(a.charge)],1)
+  if(a.storm>0){for(let i=0;i<2;i++)soots.emit(x+rnd(1.9),a.y+5.6+rnd(.5),-a.z+rnd(1.9),rnd(.6),.1,-a.v,3.7,.9,.6,0x191a20,.78);drip.emit(x+rnd(2),a.y+5,-a.z+rnd(2)-1,0,-9,-a.v*.96,.07,0,.45,sprayTone,.8)}
+  if(a.lift>0&&Math.random()<.6)soots.emit(x+rnd(1.6),a.y+rnd(1),-a.z+rnd(1.6),rnd(8),3,rnd(8),1,3,.7,0x8a6547,.45)
+  if(a===me&&a.storm>0){if(Math.random()<.75)wetDrop(rnd(max(cam.aspect,1)),rnd(max(1/cam.aspect,1)),.008+Math.random()**3*.045,rnd(.3),-.2,.6+Math.random()*1.4);wipe=max(wipe,.6);film=max(film,.10)}
   if(a.burn>0||a.wreck>0)for(let i=0;i<2;i++)fire.emit(x+rnd(.7),a.y+1+rnd(.35),-a.z+rnd(1.3),rnd(.6),2.6+Math.random()*2,-a.v*.72,.8,1.6,.34,Math.random()>.4?0xff7a1e:0xffc04d,.8)
   if((a.health<.5||a.burn>0||a.wreck>0)&&Math.random()<.42)soots.emit(x+rnd(.4),a.y+1.7,-a.z-.4,rnd(.5),2.3,-a.v*.45,.6,2.4,.9,0x2a201c,.38)
  }
@@ -812,6 +872,12 @@ function battle(t,dt,w){
    else if(!mine&&e.z-z>-2&&e.z-z<11&&abs(e.x-me.x)<5){douse(.34*f);wipe=max(wipe,1.6)}
   }
   if(e.k==='steam')for(let i=0;i<12;i++)soots.emit(x+rnd(),e.y+.8,-e.z+rnd(),rnd(1.4),2+Math.random()*2,rnd(1.4),1,3,.9+Math.random()*.5,0xb9b2aa,.4)
+  if(e.k==='shock'){const m=waves.find(m=>m.age>.62)||waves[0];m.age=0;m.position.set(x,e.y+.1,-e.z);for(let i=0;i<26;i++){const a=i/26*6.283;soots.emit(x+cos(a)*2,e.y+.3,-e.z+sin(a)*2,cos(a)*19,1.4,sin(a)*19-20,1.3,4.5,.7,0xb08a68,.42)}jolt(.9)}
+  if(e.k==='zap'){lightning(x,e.y+.6,-e.z,mine?1.7:1);explode(x,e.y,-e.z,false);sparks(x,e.y+.8,-e.z,16);jolt(mine?1:.4)}
+  if(e.k==='smash'){sparks(x,e.y+.4,-e.z,30);explode(x,e.y,-e.z,false);jolt(1)}
+  if(e.k==='lift')jolt(mine?1.2:.3)
+  if(e.k==='turbo'||e.k==='stunt'||e.k==='start'||e.k==='draft')for(let i=0;i<10;i++)fire.emit(x+rnd(.6),e.y+.5,-e.z+2.6,rnd(2.6),1+Math.random()*2,2,.5,.8,.22+Math.random()*.2,e.k==='turbo'&&e.n?sparkTones[e.n]:0x8fd0ff,.8)
+  if(e.k==='flop'){sparks(x,e.y,-e.z,18);jolt(mine?.9:.2)}
   if(e.k==='block')jolt(mine?.4:0)
   if(e.k==='pick'&&mine)sparks(x,e.y+.6,-e.z,8)
  }
@@ -881,7 +947,7 @@ function gauges(a,t){
 let world=null,surge=0,lastV=0
 export function resetView(){
  surge=0
- fire.clear();soots.clear();mist.clear();drops.length=0;film=wipe=0;leaves.forEach(l=>l.p.z=1e6);spray.clear();drip.clear();rings.forEach(g=>g.z=-1);shake=0;stream(0,true);shots.forEach(m=>m.visible=false);mines.forEach(m=>m.visible=false)
+ gloom=0;strike=0;bolt.visible=false;twisters.forEach(g=>g.visible=false);waves.forEach(m=>{m.age=9;m.visible=false});fire.clear();soots.clear();mist.clear();drops.length=0;film=wipe=0;leaves.forEach(l=>l.p.z=1e6);spray.clear();drip.clear();rings.forEach(g=>g.z=-1);shake=0;stream(0,true);shots.forEach(m=>m.visible=false);mines.forEach(m=>m.visible=false)
  headY=camX=camY=camHeading=null;nod=camYaw=camRoll=blur=redness=0
  dust.forEach(p=>p.visible=false)
  racers.forEach(r=>{r.root.visible=false;r.lean=r.dive=r.lv=r.dv=0;r.pv=r.pvx=0})
@@ -906,11 +972,13 @@ export function draw(t,dt,states,id,menu=false,w=null){
   const side=clamp((a.vx-r.pvx)/step,-40,40),push=clamp((a.v-r.pv)/step,-40,30);r.pvx=a.vx;r.pv=a.v
   r.lv+=((side*.0052+a.turn*.035-r.lean)*95-r.lv*9)*step;r.lean=clamp(r.lean+r.lv*step,-.17,.17)
   r.dv+=((push*.0034-a.land*.05-r.dive)*110-r.dv*9)*step;r.dive=clamp(r.dive+r.dv*step,-.10,.11)
+  // A rival tumbling right in front of the lens would hide the race.
+  if(a!==me&&!menu&&Math.hypot(road(d)+a.x-cam.position.x,a.y+1-cam.position.y,d+cam.position.z)<(a.grounded===false?4.6:2.6))root.visible=false
   if(!root.visible)continue
   if(a.ghost>.4&&t*11%1>.55){root.visible=false;continue}
-  root.position.set(road(d)+a.x,a.y+.018+.95*(1-cos(a.flip)),-d)
+  root.position.set(road(d)+a.x,a.y+.018+.95*(1-cos(a.flip)*cos(a.loop||0)),-d)
   root.rotation.order='YXZ'
-  root.rotation.set(a.pitch,-angle(d)-a.yaw,a.roll+a.flip)
+  root.rotation.set(a.pitch+(a.loop||0),-angle(d)-a.yaw,a.roll+a.flip)
   body.rotation.z=r.lean;body.rotation.x=r.dive+.004*sin(t*41+a.i)*min(1,a.v/20)
   body.position.y=-a.land*.09+.012*sin(d*1.9)*min(1,a.v/15)
   wheels.forEach((g,i)=>{
@@ -926,7 +994,7 @@ export function draw(t,dt,states,id,menu=false,w=null){
  for(let {beam,sign} of beams)beam.rotation.z=sign*sin(t*1.5)*.21
  if(w!==world){world=w;if(w)furnish(w);props.visible=!!w}
  cars.forEach((a,i)=>pushers[i]?.set(road(a.z)+a.x,-a.z,a.y-ground(a.x,a.z)<.6?1:0));for(let i=cars.length;i<5;i++)pushers[i].z=0
- flutter(t);battle(t,dt,w);effects(dt)
+ flutter(t);weather(t,dt,w);battle(t,dt,w);effects(dt)
  const portrait=cam.aspect<1,quick=clamp(me.v/60,0,1.2)
  camX=follow(camX,me.x,7,dt);camY=follow(camY,me.y,me.grounded===false?5:11,dt);camHeading=follow(camHeading,heading,7,dt)
  camYaw=follow(camYaw,clamp(me.wreck||me.spin?0:me.yaw,-.4,.4)*.5,3.5,dt);camRoll=follow(camRoll,-me.vx*.0040-me.turn*.006,5,dt)
@@ -940,7 +1008,7 @@ export function draw(t,dt,states,id,menu=false,w=null){
  cam.lookAt(cx+bx*far,camY+(portrait?-.9:.75)+far*slope*.75,-z-bz*far)
  cam.rotateZ(camRoll)
  // The other views ride on the car itself, with the head absorbing part of every bump.
- const own=racerOf(me),seat=!menu&&view&&!me.wreck?view:0
+ const own=racerOf(me),seat=!menu&&view&&!me.wreck&&!me.lift&&!me.trick&&!me.loop&&!me.flip?view:0
  own.skin.userData.cut.value.set(seat===1?-.5:seat===3?-.70:9,seat===1?1.33:seat===3?1.30:9)
  own.fixed??=own.body.children.filter(o=>o!==own.gun&&!own.jets.includes(o)&&o!==cabin.g)
  for(const o of own.fixed)o.visible=!seat||o===own.shell&&seat!==2
@@ -964,7 +1032,7 @@ own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
  }
  if(seat===3){const map=Q.rear?cabin.back.texture:cabin.still;if(cabin.glassy.material.map!==map){cabin.glassy.material.map=map;cabin.glassy.material.needsUpdate=true}}
  cam.near=seat===3?.05:.2
- camFov=follow(camFov,(seat?seat===3?(portrait?64:62):portrait?72:60:portrait?63:52)+quick*(seat===3?5:12)+(me.power?seat===3?6:10:0),me.power?7:4,dt)
+ camFov=follow(camFov,(seat?seat===3?(portrait?64:62):portrait?72:60:portrait?63:52)+quick*(seat===3?5:12)+(me.power?seat===3?6:10:0)+(me.draft>.2?5*min(1,me.draft):0),me.power?7:4,dt)
  blur=follow(blur,menu?0:clamp((me.v-30)/36,0,1)*.62+(me.power?.5:0),5,dt)
  redness=follow(redness,menu?0:me.burn>0||me.health<.3?1:0,6,dt)
  if(menu){
@@ -1039,7 +1107,7 @@ function present(t,dt){
   smear.uniforms.m.value=pong.texture;smear.uniforms.px.value.set(0,4/H);blit(smear,ping)
  }
  renderer.setRenderTarget(glass);renderer.setClearColor(0,0);renderer.clear();if(drops.length)renderer.render(glassScene,flatCam);renderer.setClearColor(look.fog,1)
- const u=grade.uniforms;u.speed.value=blur;u.red.value=redness;u.lens.value=film;u.seat.value=cabin.g.visible?1:0;u.ev.value=look.exposure;u.t.value=t%60;u.wide.value=min(1.6,cam.aspect);blit(grade,null)
+ const u=grade.uniforms;u.speed.value=blur;u.red.value=redness;u.lens.value=film;u.seat.value=cabin.g.visible?1:0;u.ev.value=look.exposure*(1-(look.stars?0:.16)*gloom)*(1+strike*.9);u.t.value=t%60;u.wide.value=min(1.6,cam.aspect);blit(grade,null)
 }
 function resize(){
  cam.aspect=innerWidth/innerHeight

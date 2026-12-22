@@ -162,3 +162,10 @@ header .row{align-items:center}
 #speed small{display:inline!important}#gear{display:inline-block;margin-left:9px;font-style:normal!important;transform:none;text-shadow:none;font-weight:850;font-size:17px;letter-spacing:0;color:var(--sand)}
 #revs{display:block;width:92px;height:4px;margin-top:7px;border-radius:2px;background:#00000059;overflow:hidden;text-decoration:none}#revs u{display:block;height:100%;background:#fff;transform-origin:0 50%;text-decoration:none}.hot #revs u{background:#ff4a2e}
 .desk #revs{width:132px;margin-left:auto}
+
+/* Stunts, drift boosts and mystery crates */
+#call{position:absolute;left:50%;top:25%;transform:translate(-50%,-50%);font-size:clamp(24px,5.4vw,46px);font-weight:900;letter-spacing:-.045em;white-space:nowrap;color:#fff;text-shadow:0 4px 26px #1a0804b0;opacity:0;pointer-events:none}
+#call.on{animation:call 1.3s cubic-bezier(.2,.9,.2,1) both}#call.bad{color:#ffb39e}
+@keyframes call{0%{opacity:0;transform:translate(-50%,-50%) scale(1.5)}14%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-80%) scale(1)}}
+@media(prefers-reduced-motion:reduce){#call.on{animation:none;opacity:1}}
+#acts.charging [data-input=brake]{box-shadow:0 0 0 3px var(--stage),0 0 24px var(--stage)}#fire.rolling{filter:saturate(.8);opacity:.9}

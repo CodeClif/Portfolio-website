@@ -1,5 +1,5 @@
 import {draw,resetView,setTrack,setView,views,setQuality} from './scene.js'
-import {grid,loadout,garage,carId,gearbox,closed,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
+import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
 import {packSize} from './assets.js'
@@ -102,7 +102,7 @@ function launch(gridCars,id,n){
  course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
  resetView();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
  show('race')
- set('#tip',matchMedia('(pointer:coarse)').matches?'Slide your thumb to steer · gas is automatic':'Get ready');set('#keys','A D steer　S drift　Space boost　F fire　C camera'+(room?'　M mic':'　Esc pause'))
+ set('#tip',matchMedia('(pointer:coarse)').matches?'Hold boost on 1 for a perfect start':'Hold Space on 1 for a perfect start');set('#keys','A D steer　S drift　Space boost　F fire　C camera'+(room?'　M mic':'　Esc pause'))
 }
 function solo(){
  launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,car:i?others(ride)[i-1]:ride,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0',course)
@@ -265,7 +265,7 @@ function play(dt,now){
   if(now>=nextInput){room.input(held);nextInput=now+45;shoot=false}
   // Drive my own car locally so steering answers at once on a slow connection,
   // then ease it toward the shared race. Other cars follow the latest frame.
-  if(mine&&!mine.done&&elapsed>=0){
+  if(mine&&!mine.done){
    carry=Math.min(.1,carry+dt)
    while(carry>=step){if(!mine.wreck)update([mine],{[me]:held},elapsed);carry-=step}
   }
@@ -282,7 +282,7 @@ function play(dt,now){
  }else{
   carry+=dt;const controls={[me]:input()}
   while(carry>=step){
-   if(elapsed>=0){update(cars,controls,elapsed,step,world);controls[me].fire=shoot=false}
+   update(cars,controls,elapsed,step,world);if(elapsed>=0){controls[me].fire=shoot=false}
    elapsed+=step;carry-=step
   }
   world.now=elapsed
@@ -292,18 +292,24 @@ function play(dt,now){
  draw(now*.001,dt,cars,me,false,world)
  for(const e of world.events){
   sound.hear(e,mine)
+  if(e.i===mine.i)praise(e)
+  if(e.k==='pick'&&e.i===mine.i&&e.n)rolling=now+720
+  if(e.k==='twister'&&e.i!==mine.i)call('Tornado',true)
   if(e.k==='wreck'){const by=cars.find(c=>c.id===e.by),who=cars.find(c=>c.i===e.i);if(who)toast(by&&by!==who?(by===mine?'You':by.name)+' wrecked '+(who===mine?'you':who.name):who===mine?'Wrecked':who.name+' wrecked')}
  }
  world.events=[]
- sound.drive(mine,!mine.done,{cars,windy:!!track.wind,view:cameraView,walls:closed(mine.z)&&mine.z<finish,wait:Math.max(0,-elapsed),t:now*.001})
+ sound.drive(mine,!mine.done,{cars,twisters:world.twisters,windy:!!track.wind,view:cameraView,walls:closed(mine.z)&&mine.z<finish,wait:Math.max(0,-elapsed),t:now*.001})
  if(now-lastTalk>120){lastTalk=now;speakers()}
  $('#hud').classList.toggle('weak',!!room&&now-latest>900)
  const n=elapsed<0?Math.ceil(-elapsed):0
  if(n!==beeps){if(n||beeps)sound.beep(!n);beeps=n}
- const slot=$('#fire');if(slot.dataset.item!==String(mine.item)){
-  slot.dataset.item=mine.item;slot.hidden=!mine.item
-  if(mine.item){$('#fire path').setAttribute('d',icons[mine.item]);slot.style.setProperty('--c',itemColours[mine.item]);slot.setAttribute('aria-label','Use '+itemNames[mine.item])}
+ // A mystery crate spins through the possibilities before it settles.
+ const slot=$('#fire'),face=mine.item&&now<rolling?1+Math.floor(now/75)%8:mine.item;if(slot.dataset.item!==String(face)){
+  slot.dataset.item=face;slot.hidden=!mine.item;slot.classList.toggle('rolling',now<rolling)
+  if(face){$('#fire path').setAttribute('d',icons[face]);slot.style.setProperty('--c',itemColours[face]);slot.setAttribute('aria-label','Use '+itemNames[mine.item])}
  }
+ if(mine.air>.2&&!mine.trick&&mine.grounded===false&&!mine.lift&&lessons>0&&now-lastLesson>4000){lastLesson=now;lessons--;store('lessons',lessons);call(document.body.classList.contains('desk')?'Hold S to flip':'Hold drift to flip')}
+ $('#acts').classList.toggle('charging',mine.charge>.42);$('#acts').style.setProperty('--stage',['#fff','#ffd98a','#ff7b2e','#ff3d7f'][stage(mine.charge)])
  set('#rounds',mine.rounds>1?String(mine.rounds):'')
  $('#health div').style.width=mine.health*100+'%';$('#health').classList.toggle('low',mine.health<.4)
  const ahead=cars.filter(a=>a!==mine&&(a.done?(!mine.done||a.done<mine.done):!mine.done&&(a.goal?a.goal.z:a.z)>(mine.goal?mine.goal.z:mine.z))).length
@@ -325,7 +331,13 @@ function frame(now){
  else if(screen!=='paused'&&now-lastMenu>60){draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
  requestAnimationFrame(frame)
 }
-let lastMenu=0,lastTalk=0
+let lastMenu=0,lastTalk=0,rolling=0,callTimer,lastLesson=0,lessons=+(read('lessons')??4)
+function call(text,bad){const e=$('#call');e.textContent=text;e.className='';void e.offsetWidth;e.className=bad?'on bad':'on';clearTimeout(callTimer);callTimer=setTimeout(()=>e.className='',1300)}
+function praise(e){
+ const many=['','','Double ','Triple ']
+ const text=e.k==='stunt'?(many[Math.min(3,e.n)]+(e.way?'backflip':'barrel roll')).replace(/^./,c=>c.toUpperCase()):e.k==='start'?'Perfect start':e.k==='draft'?'Slipstream':e.k==='turbo'&&e.n>1?(e.n>2?'Mega drift':'Drift boost'):e.k==='flop'?'Bad landing':e.k==='block'?'Blocked':null
+ if(text)call(text,e.k==='flop')
+}
 setTimeout(()=>sound.prepare(ride,others(ride)),900)
 if(matchMedia('(pointer:fine)').matches&&!matchMedia('(pointer:coarse)').matches)document.body.classList.add('desk')
 turnCamera(0,+read('camera')||0)

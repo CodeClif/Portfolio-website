@@ -81,7 +81,7 @@ setInterval(()=>{
   let target=(performance.now()-r.started)/1000-3
   for(let a of r.cars)if(r.elapsed-r.inputs[a.id]?.at>.65)delete r.inputs[a.id]
   for(let n=0;r.elapsed+step<=target&&n<60;n++){
-   if(r.elapsed>=0){update(r.cars,r.inputs,r.elapsed,step,r.world);for(const k in r.inputs)r.inputs[k].fire=false}
+   update(r.cars,r.inputs,r.elapsed,step,r.world);if(r.elapsed>=0){for(const k in r.inputs)r.inputs[k].fire=false}
    r.elapsed+=step
   }
   if(r.cars.some(a=>a.done))r.deadline=Math.min(r.deadline,r.elapsed+20)
