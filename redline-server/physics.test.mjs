@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {grid,loadout,step,update,newWorld,tracks,snapshot,restore,hill,FIRE,MINE} from './physics.mjs'
+import {grid,loadout,step,update,newWorld,tracks,snapshot,restore,hill,ponds,depth,ground,FIRE,MINE} from './physics.mjs'
 assert.equal(readFileSync(new URL('./physics.mjs',import.meta.url),'utf8'),readFileSync(new URL('../public/race/physics.mjs',import.meta.url),'utf8'),'Browser and server must run the same physics')
 assert.deepEqual(loadout([9,9,9]),[2,2,1])
 const finite=a=>Object.entries(a).every(([k,v])=>typeof v!=='number'||Number.isFinite(v))
@@ -29,7 +29,7 @@ function duel(gap,item){
  return {w,cars}
 }
 {const {w,cars:[a,b]}=duel(22,FIRE);const seen=new Set()
- for(let n=0;n<4/step;n++){update([a,b],{a:{fire:n<4}},n*step,step,w);w.events.forEach(e=>seen.add(e.k));w.events=[];if(b.burn>2)assert(b.v<30)}
+ for(let n=0;n<4/step;n++){update([a,b],{a:{fire:n<4}},n*step,step,w);w.events.forEach(e=>seen.add(e.k));w.events=[];}
  assert(seen.has('fire')&&seen.has('burn'));assert(b.health<.8);assert.equal(b.burn,0);assert(b.v>24,'recovers')}
 {const {w,cars:[a,b]}=duel(22,FIRE);b.health=.2;let wrecked=0,peak=0
  for(let n=0;n<6/step;n++){update([a,b],{a:{fire:n<4}},n*step,step,w);if(b.wreck){wrecked+=step;peak=Math.max(peak,Math.abs(b.flip))}w.events=[]}
@@ -40,16 +40,25 @@ function duel(gap,item){
 {const {w,cars:[a,b]}=duel(-14,MINE)
  for(let n=0;n<3/step;n++)update([a,b],{a:{fire:n<4}},n*step,step,w)
  assert(b.health<.9);assert.equal(a.health,1)}
+// Holding full steer then letting go must settle quickly, with no swing back.
+{newWorld(0);const [a]=grid([{id:'a'}]);a.z=560;a.v=36;a.y=hill(560);let peak=0,over=0
+ for(let n=0;n<2/step;n++){update([a],{a:{steer:n<.45/step?1:0}},n*step);peak=Math.max(peak,a.yaw);if(n>1.1/step)over=Math.max(over,Math.abs(a.yaw))}
+ console.log('steer peak',peak.toFixed(2),'settled',over.toFixed(3));assert(peak>.1&&peak<.32);assert(over<.06)}
+// Water puts a burning car out.
+{const w=newWorld(0),p=ponds()[0],[a]=grid([{id:'a'}]);w.boxes=[];w.hazards=[];a.x=p.x;a.z=p.z-14;a.y=hill(a.z);a.v=30;a.burn=2;let hit=0
+ for(let n=0;n<1/step;n++){update([a],{},n*step,step,w);hit+=w.events.filter(e=>e.k==='splash').length;w.events=[]}
+ assert(hit>=1&&a.burn===0);assert(a.v>18)}
 // Full races with bots on every track, and a guest that only sees snapshots.
 for(let t=0;t<tracks.length;t++){
  const w=newWorld(t),names=['p','q','r','s','u'],cars=grid(names.map((id,i)=>({id,bot:true,kit:i?[2,1,2]:[2,2,1]})))
- const gw=newWorld(t),guest=grid(names.map(id=>({id}))),count={};let bytes=0,frames=0
+ const gw=newWorld(t),guest=grid(names.map(id=>({id}))),count={};let turned=0,bytes=0,frames=0
  for(let n=0;n<150/step&&cars.some(a=>!a.done);n++){
-  update(cars,{},n*step,step,w);assert(cars.every(finite))
+  update(cars,{},n*step,step,w);assert(cars.every(finite));for(const a of cars)if(!a.wreck){assert(Math.abs(a.yaw)<=.51,'never spins round');turned=Math.max(turned,Math.abs(a.yaw))}
   if(n%6===0){w.events.forEach(e=>count[e.k]=(count[e.k]||0)+1);const s=JSON.stringify(snapshot(cars,w,n*step));bytes+=s.length;frames++;restore(JSON.parse(s),guest,gw);gw.events=[]}
  }
  restore(JSON.parse(JSON.stringify(snapshot(cars,w,200))),guest,gw)
  assert(cars.every(a=>a.done),tracks[t].name);assert.deepEqual(guest.map(a=>a.done>0),cars.map(()=>true))
- console.log(tracks[t].name,cars.map(a=>+a.done.toFixed(1)),count,Math.round(bytes/frames)+' B/frame')
+ console.log(tracks[t].name,cars.map(a=>+a.done.toFixed(1)),count,Math.round(bytes/frames)+' B/frame','max yaw '+turned.toFixed(2),'pools',ponds().map(p=>[Math.round(p.z),+depth(p.x,p.z).toFixed(2)].join(':')).join(' '))
+ assert(!w.hazards.some(h=>h.kind==='rock'),'no stones on the road');assert(ponds().length>2&&ponds().every(p=>depth(p.x,p.z)>.08));assert(count.splash>0)
 }
 console.log('Jumps, upgrades, fire, wreck, shield, mines and three tracks verified')

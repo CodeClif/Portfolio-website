@@ -2,22 +2,22 @@ const {sin,cos,abs,min,max,atan,hypot,exp}=Math
 export const clamp=(v,a,b)=>min(b,max(a,v)),step=1/120
 // Every track is a pure function of distance, so solo, host and server agree on it.
 export const tracks=[
- {name:'Red Canyon',note:'Tight walls, big jumps',finish:1852,rocks:.62,barrels:.38,wind:0,
+ {name:'Red Canyon',note:'Tight walls, big jumps',finish:1852,barrels:.5,slicks:0,ponds:11,wind:0,
   road:z=>14*cos((z-28)/72)-9*sin((z+2)/47)+6*sin((z-12)/109)+4.1*sin((z+24)/30),
   base:z=>.83*sin(z/41)+.46*sin(z/21)+.09*sin(z/8),
   jumps:[57,474,709,1017,1434,1669],closed:z=>{z%=960;return z>261&&z<486||z>736&&z<819}},
- {name:'Black Gold',note:'Night run, oil on the road',finish:1980,rocks:.12,barrels:.42,wind:0,
+ {name:'Black Gold',note:'Night run, oil on the road',finish:1980,barrels:.34,slicks:.4,ponds:8,wind:0,
   road:z=>22*sin(z/95)+10*cos(z/61)+5*sin(z/37),
   base:z=>.5*sin(z/60)+.25*sin(z/25),
   jumps:[190,600,1080,1540],closed:()=>false},
- {name:'Dust Devil',note:'Sandstorm, side winds',finish:1650,rocks:.7,barrels:.3,wind:5.2,
+ {name:'Dust Devil',note:'Sandstorm, side winds',finish:1650,barrels:.5,slicks:0,ponds:4,wind:3.4,
   road:z=>11*sin(z/52)+7*sin(z/33+1)+3*cos(z/24),
   base:z=>1.4*sin(z/39)+.4*sin(z/18),
   jumps:[260,640,980,1330],closed:z=>z>1050&&z<1210}
 ]
 export const trackId=n=>Number.isInteger(n)&&tracks[n]?n:0
 export let track=tracks[0],finish=track.finish
-export function useTrack(n){track=tracks[trackId(n)];finish=track.finish}
+export function useTrack(n){track=tracks[trackId(n)];finish=track.finish;if(!track.wells)dig()}
 export const road=z=>track.road(z),base=z=>track.base(z),closed=z=>track.closed(z)
 export const angle=z=>atan((road(z+1)-road(z-1))*.5)
 export function hill(z){
@@ -29,13 +29,46 @@ export function hill(z){
  }
  return y
 }
+// Pools lie in shallow basins on level stretches beside the racing line. The basin is part
+// of the ground, so wheels drop into it, and the water plane is what the scene draws.
+function dig(){
+ const wells=track.wells=[];track.ponds_=[]
+ let seed=409+track.finish
+ const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const gap=(finish-220)/track.ponds
+ for(let i=0;i<track.ponds;i++){
+  let best=null
+  for(let z=130+i*gap;z<130+(i+.8)*gap;z+=3){
+   if(!track.jumps.every(l=>z<l-48||z>l+42)||(z-96)%128<14||(z-96)%128>114)continue
+   const tilt=max(abs(hill(z+7)-hill(z)),abs(hill(z-7)-hill(z)))
+   if(!best||tilt<best.tilt)best={z,tilt}
+  }
+  if(!best||best.tilt>.17)continue
+  const side=rnd()<.5?-1:1,rx=2.1+rnd()*1.3,rz=5.4+rnd()*3.4,z=best.z,k=rnd()*9,x=side*(closed(z)?4.6:5.2+rnd()*.7)
+  const pond={x,z,rx,rz,k,level:min(hill(z),hill(z-rz*.85),hill(z+rz*.85))-.045}
+  track.ponds_.push(pond)
+  for(let c=Math.floor((z-rz-4)/16);c<=Math.floor((z+rz+4)/16);c++)wells[c]=pond
+ }
+}
+export const ponds=()=>track.ponds_
+// Above zero inside a pool's outline, about -.6 where the damp rim ends.
+export function soak(x,z){
+ const p=track.wells[Math.floor(z/16)];if(!p)return -9
+ const u=(x-p.x)/p.rx,v=(z-p.z)/p.rz
+ return 1-u*u-v*v+.24*sin(x*1.5+z*.55+p.k)+.17*sin(z*1.15-x*.8+p.k*2)
+}
+const sink=(x,z)=>{const f=soak(x,z);if(f<=0)return 0;const t=min(1,f/.6);return .31*t*t*(3-2*t)}
+export function depth(x,z){
+ if(soak(x,z)<=0)return 0
+ return max(0,track.wells[Math.floor(z/16)].level-ground(x,z))
+}
 // The verge rises off the road exactly as the scene draws it.
 export function terrain(x,z){
  const e=clamp((abs(x)-8)/3,0,1)
  if(!e)return hill(z)
  return hill(z)*(1-e)+e*(base(z)+.38+.22*sin(z/12+x*.12)+.13*sin(x*2+z*.5)+abs(x)*.023+.32*cos(z*.47+x))
 }
-export const ground=(x,z)=>terrain(x,z)+.035*sin(x*1.5+z*.9)+.028*sin(z*.62-x*.4)+.021*cos(z*1.23+x)
+export const ground=(x,z)=>terrain(x,z)-sink(x,z)+.035*sin(x*1.5+z*.9)+.028*sin(z*.62-x*.4)+.021*cos(z*1.23+x)
 export const gust=(z,t)=>track.wind*max(0,sin(t*.9+z/90))*sin(t*.37+1)
 export const FIRE=1,MINE=2,SHIELD=3,NITRO=4,ammo=[0,3,2,1,1]
 function layout(n){
@@ -46,10 +79,11 @@ function layout(n){
   let at=z;while(!clear(at))at+=9
   for(const x of [-4.1,0,4.1])boxes.push({x,z:at,kind:[FIRE,NITRO,SHIELD,FIRE,MINE][k++%5],until:-9})
  }
- for(let z=150;z<finish-60;z+=34+rnd()*34){
-  if(!clear(z)||boxes.some(b=>abs(b.z-z)<13))continue
-  const r=rnd(),kind=r<track.rocks?'rock':r<track.rocks+track.barrels?'barrel':'slick'
-  hazards.push({x:(rnd()*2-1)*5.3,z,kind,gone:false})
+ // Nothing solid on the racing line: drums and oil keep to the edges, clear of pools.
+ for(let z=150;z<finish-60;z+=52+rnd()*46){
+  const r=rnd(),kind=r<track.barrels?'barrel':r<track.barrels+track.slicks?'slick':null,x=(rnd()<.5?-1:1)*(kind==='slick'?1.5+rnd()*3:4.9+rnd()*1.2)
+  if(!kind||!clear(z)||boxes.some(b=>abs(b.z-z)<13)||ponds().some(p=>abs(p.z-z)<p.rz+7))continue
+  hazards.push({x,z,kind,gone:false})
  }
  return {boxes,hazards}
 }
@@ -64,7 +98,7 @@ export function grid(players){
  return players.map(({id,name,kit,bot},i)=>({
   id,name,i,kit:loadout(kit),bot:!!bot,x:[0,-3.4,3.4,-6.5,6.5][i],z:0,v:0,vx:0,turn:0,y:hill(0),vy:0,pitch:0,roll:0,wp:0,wr:0,
   fuel:1,power:false,air:0,land:0,done:0,bumps:0,grounded:true,wheels:[0,0,0,0],
-  yaw:0,flip:0,drift:false,health:1,burn:0,spin:0,spinDir:1,slick:0,shield:0,wreck:0,ghost:0,item:0,rounds:0,reload:0,by:null,wrecks:0
+  yaw:0,flip:0,drift:false,health:1,burn:0,spin:0,spinDir:1,slick:0,shield:0,wreck:0,ghost:0,item:0,rounds:0,reload:0,by:null,wrecks:0,wet:0
  }))
 }
 // Four contact patches. Integrate spring, damping, heave and angular velocities
@@ -99,7 +133,9 @@ export function suspension(a,dt){
  a.land=max(0,a.land-3*dt)
 }
 const say=(w,k,a,extra)=>w?.events.push({k,i:a.i,x:a.x,y:a.y,z:a.z,...extra})
-function spinOut(a,t,dir){if(!a.spin){a.spin=t;a.spinDir=dir||1}}
+// A knock makes the tail step out and catch again. Cars never whirl round.
+const SKID=.6
+function skid(a,dir){if(!a.spin&&!a.wreck){a.spin=SKID;a.spinDir=dir<0?-1:1}}
 // Every hit goes through here: shield first, then health, then a wreck.
 function hurt(w,a,amount,by){
  if(a.ghost>0||a.wreck>0||a.done)return false
@@ -121,7 +157,7 @@ function blast(w,cars,x,z,y,radius,power,by){
   const dx=a.x-x,dz=a.z-z,d=hypot(dx,dz)
   if(d>radius||abs(a.y-y)>4||a.done)continue
   const f=1-d/radius*.6
-  if(hurt(w,a,power*f,by)&&!a.wreck){a.burn=max(a.burn,1.2);a.vx+=(dx<0?-1:1)*6*f;a.vy+=4*f;a.v*=1-.35*f;spinOut(a,.7,dx<0?-1:1)}
+  if(hurt(w,a,power*f,by)&&!a.wreck){a.burn=max(a.burn,1.2);a.vx+=(dx<0?-1:1)*4*f;a.vy+=3*f;a.v*=1-.2*f;skid(a,dx)}
  }
  for(const h of w.hazards)if(!h.gone&&h.kind==='barrel'&&hypot(h.x-x,h.z-z)<radius&&(h.x!==x||h.z!==z)){h.gone=true;blast(w,cars,h.x,h.z,hill(h.z),6,.42,by)}
 }
@@ -157,48 +193,50 @@ export function update(cars,controls,time,dt=step,w=null){
    if(a.wreck<=0)Object.assign(a,{wreck:0,flip:0,yaw:0,health:1,ghost:2.4,x:0,vx:0,v:24,y:hill(a.z)+.4,vy:0,pitch:0,roll:0,wp:0,wr:0,by:null})
   }
   const input=a.wreck?{}:a.bot?think(a,cars,w,time,curve):controls[a.id]||{}
-  const lost=a.spin>0||a.wreck>0
-  const steer=lost?0:clamp((+input.steer||0)+(a.burn?.42*sin(time*13+a.i):0),-1,1)
-  a.turn+=(steer-a.turn)*dt*11
+  const lost=a.wreck>0
+  const steer=lost?0:clamp((+input.steer||0)*(a.spin?.7:1)+(a.burn?.12*sin(time*9+a.i):0),-1,1)
+  // The wheel turns at a human rate and straightens a little faster than it winds on.
+  a.turn+=clamp(steer-a.turn,-1,1)*min(1,dt*9)*.6+clamp((steer-a.turn)*20,-1,1)*min(abs(steer-a.turn),dt*(abs(steer)<abs(a.turn)?3:1.6))
   let prev=a.v,last=a.vx
   a.drift=!lost&&!!input.brake&&abs(a.turn)>.35&&a.v>14&&a.grounded
   a.power=!lost&&!!input.boost&&(!input.brake||a.drift)&&a.fuel>.004&&a.grounded
   a.fuel=clamp(a.fuel+dt*(a.power?-.30:a.drift?.24:input.boost?0:.049),0,1)
   if(a.grounded&&!a.wreck){
-   const edge=clamp((abs(a.x)-5.45)/1.55,0,1.6)
-   const target=(a.bot?36.4+a.i*.4+(pace===null?0:clamp((pace-a.z)*.07,-4.5,4)):36.6+engine*1.35)+(a.power?14:0)-(a.burn?9:0)-(1-a.health)*3
-   let accel=(12.5+engine*1.1)*(1-(a.v/target)**2)+(a.power?10:0)-edge*a.v*.41
-   accel-=abs(a.turn)*a.v*(a.drift?.13:.078)+9.81*sin(a.pitch)
-   if(a.spin)accel=-15
-   else if(input.brake&&!a.drift)accel=-18
+   const edge=clamp((abs(a.x)-6.5)/1.6,0,1)
+   const target=(a.bot?36.4+a.i*.4+(pace===null?0:clamp((pace-a.z)*.07,-4.5,4)):36.6+engine*1.35)+(a.power?14:0)-(a.burn?5:0)-(1-a.health)*3
+   let accel=(12.5+engine*1.1)*(1-(a.v/target)**2)+(a.power?10:0)-edge*a.v*.15-a.wet*a.v*.95
+   accel-=abs(a.turn)*a.v*(a.drift?.10:.045)+9.81*sin(a.pitch)
+   if(a.spin)accel=min(accel,-4)
+   if(input.brake&&!a.drift)accel=-18
    a.v=clamp(a.v+accel*dt,0,max(a.v,target+4))
-   const loose=a.slick||a.spin?.22:1
+   const loose=(a.slick?.55:1)*(a.spin?.75:1)*(a.wet>.03?.85:1)
    const maxGrip=(20+grip*3.4)*(a.drift?1.22:1)*loose
    const required=curve*a.v*a.v
-   const yaw=(a.turn*min(a.v*.53,11.5)*(a.drift?1.32:1)-a.vx)*(4+grip*.5)*(a.drift?.72:1)*loose
-   a.vx+=dt*(clamp(yaw+required*.74,-maxGrip,maxGrip)-required*(a.spin?.3:1)+gust(a.z,time))
-   a.wr+=dt*(a.vx-last)/dt*.31
-   a.wp+=dt*(a.v-prev)/dt*.29
+   const yaw=(a.turn*min(a.v*.42,9.2)*(a.drift?1.3:1)-a.vx)*(4.6+grip*.5)*(a.drift?.7:1)*loose
+   a.vx+=dt*(clamp(yaw+required*.9,-maxGrip,maxGrip)-required+gust(a.z,time))
+   a.wr+=clamp(a.vx-last,-.4,.4)*.15
+   a.wp+=clamp(a.v-prev,-.4,.4)*.2
   }
-  // Body angle is separate from travel: it hangs out in a drift and whirls in a spin.
-  if(a.spin>0){
-   a.spin=max(0,a.spin-dt);a.yaw+=a.spinDir*dt*7.6
-   if(!a.spin)a.yaw=Math.atan2(sin(a.yaw),cos(a.yaw))
-  }else if(!a.wreck){
-   const target=Math.atan2(a.vx,max(a.v,9))*.57+(a.drift?a.turn*.46:0)+(a.slick?.3*sin(time*9):0)
-   a.yaw+=(target-a.yaw)*(1-exp(-dt*(a.drift?5:9)))
+  // The nose follows the direction of travel; a drift or a knock hangs the tail out a set amount.
+  if(a.spin>0)a.spin=max(0,a.spin-dt)
+  if(!a.wreck){
+   const target=clamp(Math.atan2(a.vx,max(a.v,14))*.85+(a.drift?a.turn*.27:0)+(a.spin?a.spinDir*.36*sin(Math.PI*a.spin/SKID):0),-.5,.5)
+   a.yaw+=(target-a.yaw)*(1-exp(-dt*(a.drift?5:8)))
   }
   a.x+=a.vx*dt
   const wall=closed(a.z)?7:8.2
   if(abs(a.x)>wall){
    const side=Math.sign(a.x),speed=abs(a.vx)
-   a.x=side*wall;if(speed>1)a.v*=.94
-   if(closed(a.z)&&speed>7&&a.v>18){a.v*=.72;hurt(w,a,.05+speed*.016);say(w,'hit',a);if(speed>9.2)spinOut(a,.65,-side)}
-   a.vx*=-.27
+   a.x=side*wall;a.v=max(8,a.v-speed*.12-dt*5)
+   if(closed(a.z)&&speed>7&&a.v>18){a.v*=.85;hurt(w,a,.03+speed*.01);say(w,'hit',a)}
+   a.vx*=-.18
   }
   const ds=dt*a.v/Math.hypot(1,Math.tan(angle(a.z)))
   a.z+=ds
   suspension(a,dt)
+  const wet=a.y-hill(a.z)>.5?0:max(depth(a.x-1.21,a.z+1.34),depth(a.x+1.21,a.z+1.34),depth(a.x-1.21,a.z-1.34),depth(a.x+1.21,a.z-1.34))
+  if(wet>.03&&a.wet<=.03){say(w,'splash',a,{v:Math.round(a.v)});if(a.burn){a.burn=0;say(w,'steam',a)}}
+  a.wet=wet
   if(a.z>=finish){a.done=time+dt-dt*(a.z-finish)/max(.001,ds);continue}
   if(!w||a.wreck)continue
   for(const b of w.boxes)if(b.until<time&&!a.item&&abs(b.z-a.z)<2.4&&abs(b.x-a.x)<2.1&&a.y-hill(b.z)<2){
@@ -206,15 +244,8 @@ export function update(cars,controls,time,dt=step,w=null){
   }
   if(a.ghost<=0)for(const h of w.hazards){
    if(h.gone||abs(h.z-a.z)>2.6||abs(h.x-a.x)>(h.kind==='slick'?2.3:1.95)||a.y-hill(h.z)>1.15)continue
-   const s=a.x<h.x?-1:1
-   if(h.kind==='slick'){if(!a.slick&&!a.spin){say(w,'skid',a);if(abs(a.turn)>.5||a.drift)spinOut(a,.8,a.turn)}a.slick=.85}
+   if(h.kind==='slick'){if(!a.slick&&!a.spin){say(w,'skid',a);if(abs(a.turn)>.35)skid(a,a.turn)}a.slick=.6}
    else if(h.kind==='barrel'){h.gone=true;blast(w,cars,h.x,h.z,hill(h.z),6,.42,a.by)}
-   else if(abs(h.x-a.x)>1.35){a.v*=.82;a.vx=s*5;a.ghost=.35;say(w,'hit',a)}
-   else{
-    const force=a.v/32;a.v*=.34;a.vx=s*6.5;a.vy+=3.2*force;say(w,'hit',a)
-    if(hurt(w,a,.36*force)&&!a.wreck)spinOut(a,.8,s)
-    a.ghost=max(a.ghost,.8)
-   }
   }
   if(input.fire&&a.item&&!a.reload&&!lost){
    a.reload=.42;a.rounds--
@@ -233,19 +264,18 @@ export function update(cars,controls,time,dt=step,w=null){
   if(4.05-abs(dz)<2.78-abs(dx)){
    let front=dz>0?a:b,back=dz>0?b:a
    const impact=max(0,back.v-front.v)
-   front.v+=impact*.36;back.v-=impact*.78;back.z=front.z-4.05
-   // Clip a rear corner hard enough and the car in front comes round.
+   front.v+=impact*.45;back.v-=impact*.6;back.z=front.z-4.05
    if(impact>5){
     say(w,'hit',front);hurt(w,front,impact*.014,back.id);hurt(w,back,impact*.008,front.id)
-    if(!front.wreck&&!front.shield&&abs(dx)>.9)spinOut(front,.7,front.x<back.x?1:-1)
+    if(impact>9&&!front.shield&&abs(dx)>.9)skid(front,back.x-front.x)
    }
   }else{
    let sep=(2.78-abs(dx))*.5
    a.x=clamp(a.x+s*sep,-8.2,8.2);b.x=clamp(b.x-s*sep,-8.2,8.2)
-   const closing=max(0,(b.vx-a.vx)*s),push=closing*.66
+   const closing=max(0,(b.vx-a.vx)*s),push=closing*.55
    a.vx+=s*push;b.vx-=s*push
    if(closing>5){
-    say(w,'hit',a);a.wr+=s*.9;b.wr-=s*.9
+    say(w,'hit',a);a.wr+=s*.35;b.wr-=s*.35
     const aHit=b.vx*-s<a.vx*s
     hurt(w,aHit?a:b,closing*.012,(aHit?b:a).id)
    }
@@ -260,7 +290,7 @@ export function update(cars,controls,time,dt=step,w=null){
   if(abs(m.x)>(closed(m.z)?7.6:14))m.life=0
   for(const a of cars)if(a.id!==m.by&&!a.done&&!a.wreck&&abs(a.z-m.z)<2.5&&abs(a.x-m.x)<1.75&&abs(a.y+.7-m.y)<2){
    m.life=0;w.events.push({k:'burst',x:m.x,z:m.z,y:m.y})
-   if(hurt(w,a,.34,m.by)&&!a.wreck){a.burn=2.2;a.v*=.68;a.wr+=.8;say(w,'burn',a,{by:m.by})}
+   if(hurt(w,a,.34,m.by)&&!a.wreck){a.burn=2;a.v*=.8;a.wr+=.3;say(w,'burn',a,{by:m.by})}
    break
   }
   if(m.life>0)for(const h of w.hazards)if(!h.gone&&h.kind!=='slick'&&abs(h.z-m.z)<1.6&&abs(h.x-m.x)<1.5&&m.y-hill(h.z)<1.8){

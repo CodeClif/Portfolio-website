@@ -1,7 +1,7 @@
 // Scanned rock, sand and plants (Poly Haven, CC0) and the war cars, with real download progress.
 import * as T from './three.js'
 import {MeshoptDecoder} from './meshopt.js'
-const sizes={"barrel_d.webp": 23866, "boulderA_d.webp": 36698, "boulderA_n.webp": 30634, "boulderB_d.webp": 40066, "boulderB_n.webp": 36798, "cliffA_d.webp": 90906, "cliffA_n.webp": 164510, "cliffB_d.webp": 70004, "cliffB_n.webp": 124430, "grunge.webp": 126862, "models.bin": 1970128, "plants.webp": 330346, "road_d.webp": 180990, "road_n.webp": 92724, "rock_d.webp": 51824, "rock_n.webp": 129950, "verge_d.webp": 299892, "verge_n.webp": 286754}
+const sizes={"barrel_d.webp": 23866, "boulderA_d.webp": 36698, "boulderA_n.webp": 30634, "boulderB_d.webp": 40066, "boulderB_n.webp": 36798, "cliffA_d.webp": 90906, "cliffA_n.webp": 164510, "cliffB_d.webp": 70004, "cliffB_n.webp": 124430, "grunge.webp": 126862, "models.bin": 2012364, "plants.webp": 330346, "road_d.webp": 180990, "road_n.webp": 92724, "rock_d.webp": 51824, "rock_n.webp": 129950, "verge_d.webp": 299892, "verge_n.webp": 286754}
 const total=Object.values(sizes).reduce((a,b)=>a+b)
 const got={},root=new URL('./assets/',import.meta.url)
 let report=()=>{}

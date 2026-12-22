@@ -45,6 +45,8 @@ export function hear(e,me){
  if(e.k==='fire')hiss(t,.5,500,3200,.34*v,'bandpass')
  if(e.k==='hit'){hiss(t,.16,3800,500,.45*v);tone(t,.18,150,55,.5*v,'triangle')}
  if(e.k==='skid')hiss(t,.6,1500,900,.25*v,'bandpass')
+ if(e.k==='splash'){hiss(t,.75,3600,420,.5*v);hiss(t+.05,.4,1100,180,.35*v)}
+ if(e.k==='steam')hiss(t,1.1,5200,2600,.22*v,'bandpass')
  if(e.k==='block')tone(t,.45,900,260,.25*v,'triangle')
  if(!mine)return
  if(e.k==='pick'){tone(t,.1,520,520,.14,'square');tone(t+.08,.16,780,780,.14,'square')}

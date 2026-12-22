@@ -1,5 +1,5 @@
 import * as T from './three.js'
-import {road,angle,base,hill,ground,closed as walled,track,finish,useTrack} from "./physics.mjs"
+import {road,angle,base,hill,ground,closed as walled,ponds,soak,depth,track,finish,useTrack} from "./physics.mjs"
 import {icons,itemColours} from "./icons.js"
 import {load} from "./assets.js"
 const $=s=>document.querySelector(s),canvas=$('canvas')
@@ -112,11 +112,12 @@ for(const k of ['cliffA','cliffB','boulderA','boulderB'])cliffs[k]=stoneMaterial
 cliffs.stone=cliffs.boulderB
 const sandstone=stoneMaterial(kit.rock,kit.rockN,1.5,{side:T.DoubleSide})
 // Road and verge: two scanned sands blended across the track, with worn wheel ruts.
-const wet={value:0},earth=new T.MeshStandardMaterial({map:kit.road,normalMap:kit.roadN,vertexColors:true,roughness:.96})
+const earth=new T.MeshStandardMaterial({map:kit.road,normalMap:kit.roadN,vertexColors:true,roughness:.96})
 earth.normalScale.set(.9,.9)
 earth.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{verge:{value:kit.verge},vergeN:{value:kit.vergeN},land,wet})
- s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D verge,vergeN;uniform vec3 land;uniform float wet;float edgeMix,rutMix,pool;'+noiseGLSL)
+ Object.assign(s.uniforms,{verge:{value:kit.verge},vergeN:{value:kit.vergeN},land})
+ s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float damp;varying float vDamp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvDamp=damp;')
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D verge,vergeN;uniform vec3 land;varying float vDamp;float edgeMix,rutMix,pool;'+noiseGLSL)
  .replace('#include <map_fragment>',`
   vec2 u=vMapUv;float big=fbm(u*.07),mid=fbm(u*.45+11.);
   edgeMix=smoothstep(4.6,8.4,abs(u.x)+(mid-.5)*4.2);
@@ -131,14 +132,14 @@ earth.onBeforeCompile=s=>{
   r*=.80+.42*big;g*=.66+.6*big;
   vec3 col=mix(r,g,edgeMix);
   col=mix(col,col*vec3(.70,.55,.48),smoothstep(.55,.8,mid)*.4);
-  pool=wet*smoothstep(.665,.70,fbm(u*vec2(.16,.075)+5.))*smoothstep(3.5,5.5,abs(u.x))*(1.-smoothstep(8.,9.5,abs(u.x)));
-  col=mix(col,vec3(.10,.07,.055),pool*.9);
+  pool=smoothstep(.0,.8,vDamp+(mid-.5)*.5);
+  col=mix(col,col*vec3(.36,.31,.29),pool);
   diffuseColor.rgb*=col*land;`)
  .replace('#include <normal_fragment_maps>',`
   vec3 nA=texture2D(normalMap,vMapUv/4.6).xyz*2.-1.,nB=texture2D(vergeN,vMapUv/6.3).xyz*2.-1.;
-  vec3 mN=mix(nA*vec3(1.1,1.1,1.),nB*vec3(1.5,1.5,1.),edgeMix);mN.xy*=1.-pool;mN.xy*=normalScale;
+  vec3 mN=mix(nA*vec3(1.1,1.1,1.),nB*vec3(1.5,1.5,1.),edgeMix);mN.xy*=1.-pool*.45;mN.xy*=normalScale;
   normal=normalize(tbn*normalize(mN));`)
- .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(roughness-rutMix*.12,.05,pool);')
+ .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(roughness-rutMix*.12,.42,pool);')
 }
 // Painted, bare and rusted metal in one draw call. Paint, wear and baked shading travel per vertex.
 const lamps={value:0},sandTint={value:new T.Color(.46,.30,.19)}
@@ -247,6 +248,37 @@ skyline.wrapT=T.ClampToEdgeWrapping
 const horizon=mesh(scene,new T.CylinderGeometry(300,300,78,64,1,true),basic({map:skyline,transparent:true,side:T.BackSide,fog:false,depthWrite:false}),0,25,0,false)
 horizon.renderOrder=-2;horizon.receiveShadow=false
 skyline.repeat.x=2
+// Still pools: last frame mirrored about the surface, sky where the mirror leaves the screen,
+// brown shallows, and rings that spread from every wheel that touches them.
+const mirror=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,depthBuffer:false}),mirrorVP=new T.Matrix4(),rings=Array.from({length:10},()=>new T.Vector4(0,0,-1,0))
+const skyU=sky.material.uniforms
+const water=new T.ShaderMaterial({transparent:true,depthWrite:false,
+ uniforms:{prev:{value:mirror.texture},vp:{value:mirrorVP},time:{value:0},rings:{value:rings},low:skyU.low,high:skyU.high,puffs:skyU.puffs,sunAt:skyU.sunAt,haze:{value:new T.Color()},thick:{value:0},glint:{value:new T.Color()},mud:{value:new T.Color()}},
+ vertexShader:'attribute float deep;varying float d;varying vec3 wp;void main(){d=deep;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+ fragmentShader:`varying float d;varying vec3 wp;uniform sampler2D prev;uniform mat4 vp;uniform float time,thick;uniform vec4 rings[10];uniform vec3 low,high,puffs,sunAt,haze,glint,mud;${noiseGLSL}
+ vec3 heaven(vec3 q){vec3 c=mix(low,high,pow(smoothstep(-.02,.62,q.y),.72));float k=fbm(q.xz/max(q.y,.08)*.9+3.);c=mix(c,puffs,smoothstep(.45,.75,k)*smoothstep(.02,.2,q.y)*.9);return pow(max(c,0.),vec3(2.2))*1.12;}
+ vec2 wave(vec2 p){float e=.07;vec2 q=p*1.5+vec2(time*.24,time*.16),o=p*4.1-vec2(time*.33,time*.21);
+  float a=vn(q)+.35*vn(o);return vec2(vn(q+vec2(e,0))+.35*vn(o+vec2(e*2.7,0))-a,vn(q+vec2(0,e))+.35*vn(o+vec2(0,e*2.7))-a)/e;}
+ void main(){
+  if(d<.002)discard;
+  float away=length(cameraPosition-wp);vec2 n=wave(wp.xz)*.013*smoothstep(95.,18.,away);
+  for(int i=0;i<10;i++){vec4 g=rings[i];if(g.z<0.)continue;vec2 t=wp.xz-g.xy;float l=length(t)+.001,f=l-g.z*4.2,s=cos(f*8.)*exp(-f*f*1.3)*exp(-g.z*1.7)*g.w;n+=t/l*s*.34;}
+  vec3 V=normalize(cameraPosition-wp),N=normalize(vec3(n.x,1.,n.y)),R=reflect(-V,N);R.y=abs(R.y)+.004;
+  vec3 far=wp+R*60.;vec4 c=vp*vec4(far,1.);vec2 u=c.xy/c.w*.5+.5;
+  float on=step(0.,c.w)*smoothstep(0.,.07,u.x)*smoothstep(1.,.93,u.x)*smoothstep(1.,.90,u.y)*smoothstep(.02,.12,u.y);
+  vec3 refl=mix(heaven(R),min(texture2D(prev,clamp(u,.002,.998)).rgb,vec3(3.)),on);
+  refl=mix(vec3(dot(refl,vec3(.3,.55,.15))),refl,.62);
+  float F=.10+.90*pow(1.-max(dot(N,V),0.),3.2);
+  vec3 body=mud*mix(1.9,.95,smoothstep(0.,.16,d));
+  vec3 col=mix(body,refl*.94,F);
+  float shine=max(dot(R,normalize(sunAt)),0.);col+=glint*(pow(shine,900.)*14.+pow(shine,60.)*.12);
+  float chop=clamp(length(n)*4.-.4,0.,1.);col=mix(col,puffs*.55,chop*.35);
+  float dist=length(cameraPosition-wp),fogA=1.-exp(-thick*thick*dist*dist);col=mix(col,haze,fogA);
+  float a=smoothstep(.002,.045,d)*mix(.80,.98,max(F,smoothstep(0.,.12,d)));
+  gl_FragColor=vec4(col,a);
+ }`})
+let ringAt=0
+const ripple=(x,z,force)=>rings[ringAt++%10].set(x,z,0,force)
 // One atlas of scanned desert plants on crossed cards, swaying with the wind.
 const breeze={value:0},brush=new T.MeshLambertMaterial({map:kit.plants,alphaTest:.42,side:T.DoubleSide,vertexColors:true})
 brush.onBeforeCompile=s=>{s.uniforms.breeze=breeze;s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(-.25,1.,.2,0.)).xyz);').replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb*=1.9;');s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float breeze;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sway=fract(uv.y*2.);transformed.x+=sway*sway*.09*sin(breeze*2.3+position.x*.7+position.z*.5);')}
@@ -385,7 +417,13 @@ function section(id){
   const light=1-.10*clamp((abs(x)-7)/3,0,1)+.03*sin(z*.63+x)
   return [road(z)+x,ground(x,z)+berm-.036+(abs(x)>12?.25*sin(x*.31+z*.17)+.2*sin(z*.23-x*.4):0),-z,x,z,light]
  })
+ {const at=floor.attributes.uv,d=new Float32Array(at.count);for(let i=0;i<d.length;i++)d[i]=clamp((soak(at.getX(i),at.getY(i))+.75)/.75,0,1);floor.setAttribute('damp',new T.BufferAttribute(d,1))}
  mesh(p,floor,earth,0,0,0,false)
+ for(const q of ponds())if(q.z>=start&&q.z<start+64){
+  const nx=26,nz=44,w=q.rx*1.35,l=q.rz*1.35,deep=new Float32Array((nx+1)*(nz+1))
+  const g=surface(nx,nz,(i,j)=>{const x=q.x+(i/nx*2-1)*w,z=q.z+l-(j/nz)*2*l;deep[j*(nx+1)+i]=depth(x,z);return [road(z)+x,q.level,-z,x,z,1]})
+  g.setAttribute('deep',new T.BufferAttribute(deep,1));const m=mesh(p,g,water,0,0,0,false);m.receiveShadow=false;m.renderOrder=1
+ }
  for(let s of [-1,1]){
   for(let k=0;k<4;k++){
    const z=start+16*k+random()*6,shut=walled(z),face=s<0?PI/2:-PI/2,dir=-angle(z)
@@ -403,12 +441,12 @@ function section(id){
     if(random()<.3)set.cliffA.push([road(z)+s*(22+random()*14),base(z)-1.2,-z,.8+random()*.5,.8+random()*.7,1,face+(random()-.5)*1.6])
    }
    for(let n=0;n<(shut?3:2);n++){
-    const d=(shut?8.9:10.4)+random()**1.6*(shut?3:22),zz=z+random()*15,big=(shut?.4:.35)+random()**2.4*1.25;if(d-big*1.3<8.5)continue
+    const d=(shut?8.9:10.4)+random()**1.6*(shut?3:22),zz=z+random()*15,big=(shut?.4:.35)+random()**2.4*1.25;if(d-big*1.5<10.2)continue
     set[random()<.5?'boulderA':'boulderB'].push([road(zz)+s*d,verge(s*d,zz)-.12*big,-zz,big*(.9+random()*.4),big*(.8+random()*.4),big,random()*6.3,(random()-.5)*.4])
    }
   }
   for(let j=0;j<46;j++){
-   const z=start+64*random(),d=7.6+random()**1.5*26,r=.05+random()**4*.42;if(d<9&&r>.13)continue
+   const z=start+64*random(),d=9.6+random()**1.5*26,r=.05+random()**4*.42;if(d<11&&r>.16)continue
    set.stone.push([road(z)+s*d,verge(s*d,z)+.02,-z,r*1.2,r,r,random()*6.3,random()])
   }
   for(let j=0;j<(walled(start+32)?14:30);j++){
@@ -471,12 +509,13 @@ function gantry(){
 }
 const arch=gantry()
 // Coloured billboards: one additive pool for fire, one plain pool for black smoke.
-function pool(n,blending){
+function pool(n,blending,o={}){
+ const {pull=0,near=[5.5,13],solid=false,map=cloud,stretch=0}=o,c3=stretch?new T.InstancedBufferAttribute(new Float32Array(n*3),3):null
  const g=new T.InstancedBufferGeometry().copy(panel),items=Array.from({length:n},()=>({age:9,life:1,p:V(),v:V(),c:new T.Color()}))
  const a=new T.InstancedBufferAttribute(new Float32Array(n*4),4),b=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
- g.setAttribute('at',a);g.setAttribute('tone',b)
- const m=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,blending,uniforms:{cloud:{value:cloud},glow:{value:blending===T.AdditiveBlending?3.2:1}},
-  vertexShader:'attribute vec4 at,tone;varying vec2 st;varying vec4 k;void main(){vec4 p=viewMatrix*vec4(at.xyz,1.);float c=cos(at.w*3.),s=sin(at.w*3.);p.xy+=mat2(c,-s,s,c)*position.xy*at.w;st=uv;k=tone;k.a*=smoothstep(5.5,13.,-p.z);gl_Position=projectionMatrix*p;}',
+ g.setAttribute('at',a);g.setAttribute('tone',b);if(c3)g.setAttribute('vel',c3)
+ const m=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,blending,uniforms:{cloud:{value:map},glow:{value:blending===T.AdditiveBlending?3.2:1}},
+  vertexShader:`attribute vec4 at,tone;varying vec2 st;varying vec4 k;${stretch?'attribute vec3 vel;':''}void main(){vec4 p=viewMatrix*vec4(at.xyz,1.);float c=cos(at.w*3.),s=sin(at.w*3.);${stretch?`vec2 q=(viewMatrix*vec4(vel,0.)).xy;float l=length(q)+.001;q/=l;p.xy+=(q*position.y*(1.+l*${stretch.toFixed(2)})+vec2(q.y,-q.x)*position.x)*at.w;`:'p.xy+=mat2(c,-s,s,c)*position.xy*at.w;'}st=uv;k=tone;k.a*=smoothstep(${near[0].toFixed(1)},${near[1].toFixed(1)},-p.z);gl_Position=projectionMatrix*p;}`,
   fragmentShader:'uniform sampler2D cloud;uniform float glow;varying vec2 st;varying vec4 k;void main(){gl_FragColor=vec4(k.rgb*glow,k.a*texture2D(cloud,st).a*smoothstep(.5,.26,length(st-.5)));}'}))
  m.frustumCulled=false;m.renderOrder=3;scene.add(m)
  let cursor=0
@@ -487,15 +526,25 @@ function pool(n,blending){
   step(dt){
    let i=0
    for(const o of items)if((o.age+=dt)<o.life){
-    o.p.addScaledVector(o.v,dt);const u=o.age/o.life
-    a.setXYZW(i,o.p.x,o.p.y,o.p.z,o.size+o.grow*o.age);b.setXYZW(i++,o.c.r,o.c.g*(1-u*.72),o.c.b*(1-u),o.alpha*(1-u)*min(1,u*9+.3))
+    o.v.y-=pull*dt;o.p.addScaledVector(o.v,dt);const u=o.age/o.life
+    a.setXYZW(i,o.p.x,o.p.y,o.p.z,o.size+o.grow*o.age);if(c3)c3.setXYZ(i,o.v.x,o.v.y,o.v.z);b.setXYZW(i++,o.c.r,solid?o.c.g:o.c.g*(1-u*.72),solid?o.c.b:o.c.b*(1-u),o.alpha*(1-u)*min(1,u*9+.3))
    }
-   g.instanceCount=i;a.needsUpdate=b.needsUpdate=true
+   g.instanceCount=i;a.needsUpdate=b.needsUpdate=true;if(c3)c3.needsUpdate=true
   },
   clear(){items.forEach(o=>o.age=9)}
  }
 }
-const fire=pool(260,T.AdditiveBlending),soots=pool(110,T.NormalBlending),rnd=(a=1)=>(Math.random()-.5)*2*a
+// Fine beads and threads of water, so a splash reads as liquid instead of smoke.
+const beads=tex(256,256,c=>{
+ c.fillStyle='#fff';c.strokeStyle='#fff';c.lineCap='round'
+ for(let i=0;i<330;i++){
+  const a=Math.random()*6.283,d=Math.random()**.75*108,x=128+cos(a)*d*.72,y=128+sin(a)*d,k=1-d/118
+  c.globalAlpha=(.25+Math.random()*.75)*k;const w=.6+Math.random()**3*5.2;c.lineWidth=w
+  c.beginPath();c.moveTo(x,y);c.lineTo(x+(Math.random()-.5)*2,y+Math.random()*(6+16*k));c.stroke()
+ }
+ const g=c.createRadialGradient(128,128,4,128,128,96);g.addColorStop(0,'#ffffff66');g.addColorStop(.5,'#ffffff24');g.addColorStop(1,'#fff0');c.globalAlpha=1;c.fillStyle=g;c.fillRect(0,0,256,256)
+}),bead=tex(32,32,c=>{const g=c.createRadialGradient(16,16,1,16,16,14);g.addColorStop(0,'#fff');g.addColorStop(.55,'#fffc');g.addColorStop(1,'#fff0');c.fillStyle=g;c.fillRect(0,0,32,32)})
+const fire=pool(260,T.AdditiveBlending),soots=pool(110,T.NormalBlending),spray=pool(260,T.NormalBlending,{pull:12,near:[2.6,6],solid:true,map:beads,stretch:.10}),drip=pool(260,T.NormalBlending,{pull:14,near:[2.2,5],solid:true,map:bead,stretch:.32}),sprayTone=new T.Color(.86,.72,.58),rnd=(a=1)=>(Math.random()-.5)*2*a
 const flash=new T.PointLight(0xff8a35,0,34,1.4);scene.add(flash)
 const beamLight=new T.SpotLight(0xffe2b0,0,95,.5,.75,.9);scene.add(beamLight,beamLight.target)
 function explode(x,y,z,big){
@@ -504,6 +553,16 @@ function explode(x,y,z,big){
  flash.position.set(x,y+2,z);flash.intensity=big?48:24
 }
 const sparks=(x,y,z,n)=>{for(let i=0;i<n;i++)fire.emit(x+rnd(.8),y+.5+Math.random()*.6,z+rnd(),rnd(6),1+Math.random()*5,rnd(6),.17,0,.25+Math.random()*.3,0xffc66a)}
+// A curtain of water thrown sideways off each wheel, with loose drops above it.
+function drench(x,y,z,side,v,n){
+ const f=clamp(v/34,.25,1.25)
+ for(let i=0;i<n;i++){
+  const m=Math.random(),out=side*(2.2+m*5.4)*f+rnd(.8),up=(2.0+Math.random()*4.4)*f
+  spray.emit(x+rnd(.25),y+.08,z+rnd(.5),out,up,-v*(.40+Math.random()*.36),.55+Math.random()*.4,2.3*f,.40+Math.random()*.34,sprayTone,.80)
+  drip.emit(x+rnd(.3),y+.12,z+rnd(.6),out*1.25,up*1.35,-v*(.35+Math.random()*.45),.035+Math.random()**2*.075,0,.5+Math.random()*.45,sprayTone,.9)
+ }
+}
+let splat=0
 // Road props, laid out by the same seeded list the physics uses.
 let props=group(),boxes=[],hazards=[],mines=[],shake=0
 const mark=k=>tex(128,128,c=>{
@@ -569,7 +628,9 @@ export function setTrack(n){
  sunFrom.set(...look.at);sun.color.set(look.sun);sun.intensity=look.power;air.intensity=look.air;air.color.set(look.fog);air.groundColor.setRGB(.40,.17,.08)
  const u=sky.material.uniforms;for(const k of ['low','high','puffs','halo'])u[k].value.setRGB(...look[k],T.LinearSRGBColorSpace);u.stars.value=look.stars;u.sunAt.value.set(sunFrom.x,sunFrom.y,scenic===1?-46:sunFrom.z)
  horizon.material.color.set(look.skyline);smoke.material.uniforms.tint.value.setRGB(...look.dust,T.LinearSRGBColorSpace)
- land.value.setRGB(...look.land,T.LinearSRGBColorSpace);beamLight.intensity=look.beam;lamps.value=look.lamps;wet.value=look.wet
+ water.uniforms.haze.value.set(look.fog);water.uniforms.thick.value=look.thick;water.uniforms.glint.value.set(look.sun).multiplyScalar(look.stars?.35:1);water.uniforms.mud.value.setRGB(...(look.stars?[.030,.034,.05]:[.15,.078,.042]),T.LinearSRGBColorSpace)
+ sprayTone.setRGB(...(look.stars?[.42,.5,.68]:[.86,.72,.58]),T.LinearSRGBColorSpace)
+ land.value.setRGB(...look.land,T.LinearSRGBColorSpace);beamLight.intensity=look.beam;lamps.value=look.lamps
  scene.environment?.dispose();scene.environment=pmrem.fromScene(dome,.02,1,100).texture;scene.environmentIntensity=look.sky
  const z=finish-2;arch.position.set(road(z),hill(z),-z);arch.rotation.y=-angle(z)
  stream(0,true)
@@ -584,6 +645,11 @@ function battle(t,dt,w){
   domes[a.i].visible=on&&a.shield>0&&(a.shield>1.2||t*9%1>.4);guns[a.i].visible=a.item===1
   nameplate(r,a,on&&a!==me&&!a.bot&&!!a.name&&a.id!=='a'&&a.id!=='b')
   if(!on||!tick)continue
+  if(a.v>4&&!a.wreck)for(const s of [-1,1])for(const f of [1.34,-1.34]){
+   const wx=a.x+s*1.21,wz=a.z+f,d=depth(wx,wz);if(d<.025||a.y-hill(a.z)>.4)continue
+   drench(road(wz)+wx+s*.25,hill(wz)-.05,-wz,s,a.v,f>0?(a===me?3:2):1)
+   if(Math.random()<.4)ripple(road(wz)+wx,-wz,.55)
+  }
   if(a.burn>0||a.wreck>0)for(let i=0;i<2;i++)fire.emit(x+rnd(.7),a.y+1+rnd(.35),-a.z+rnd(1.3),rnd(.6),2.6+Math.random()*2,-a.v*.72,.8,1.6,.34,Math.random()>.4?0xff7a1e:0xffc04d,.8)
   if((a.health<.5||a.burn>0||a.wreck>0)&&Math.random()<.42)soots.emit(x+rnd(.4),a.y+1.7,-a.z-.4,rnd(.5),2.3,-a.v*.45,.6,2.4,.9,0x2a201c,.38)
  }
@@ -610,13 +676,19 @@ function battle(t,dt,w){
   if(e.k==='boom'||e.k==='wreck'){explode(x,e.y,-e.z,true);jolt(1)}
   if(e.k==='burst'||e.k==='burn'){explode(x,e.y,-e.z,false);jolt(mine?.6:.3)}
   if(e.k==='hit'){sparks(x,e.y,-e.z,14);jolt(mine?.7:.2)}
+  if(e.k==='splash'){
+   const f=clamp(e.v/34,.3,1.2);for(const s of [-1,1])drench(x+s*1.2,e.y+.05,-e.z-1.3,s,e.v,mine?11:7);ripple(x,-e.z-1.3,1.3)
+   if(mine&&e.v>14){splat=1;jolt(.22*f)}
+  }
+  if(e.k==='steam')for(let i=0;i<12;i++)soots.emit(x+rnd(),e.y+.8,-e.z+rnd(),rnd(1.4),2+Math.random()*2,rnd(1.4),1,3,.9+Math.random()*.5,0xb9b2aa,.4)
   if(e.k==='block')jolt(mine?.4:0)
   if(e.k==='pick'&&mine)sparks(x,e.y+.6,-e.z,8)
  }
 }
 function effects(dt){
  breeze.value+=dt*(track.wind?2.4:1)
- fire.step(dt);soots.step(dt);flash.intensity*=exp(-9*dt)
+ fire.step(dt);soots.step(dt);spray.step(dt);drip.step(dt);splat=max(0,splat-dt*.75);water.uniforms.time.value+=dt;for(const g of rings)if(g.z>=0&&(g.z+=dt)>2.6)g.z=-1
+ flash.intensity*=exp(-9*dt)
  if(track.wind&&Math.random()<.8){
   const p=dust[cursor++%dust.length],g=sin(performance.now()*.0009)*.5+1
   p.visible=true;p.age=0;p.v=-9*g;p.position.set(cam.position.x+16+Math.random()*10,cam.position.y-3+Math.random()*4,cam.position.z-9-Math.random()*36)
@@ -635,7 +707,7 @@ function effects(dt){
  p.visible=true;p.age=0;p.v=s*(.7+Math.random()*1.65)
  p.position.set(road(a.z-1.9)+a.x+s*1.2,hill(a.z)+.29,-a.z+1.9)
  p.size=1.44;p.rotation=Math.random()*6.28
- p.opacity=p.alpha=(a===me?.26:.42)*min(1,a.v/28)*(a.drift||a.spin?1.7:1)
+ p.opacity=p.alpha=(a===me?.26:.42)*min(1,a.v/28)*(a.drift||a.spin?1.7:1)*(soak(a.x,a.z)>-.3?0:1)
  }
  }
  let count=0
@@ -658,7 +730,7 @@ for(const racer of racers){
 }
 let world=null
 export function resetView(){
- fire.clear();soots.clear();shake=0;stream(0,true);shots.forEach(m=>m.visible=false);mines.forEach(m=>m.visible=false)
+ fire.clear();soots.clear();spray.clear();drip.clear();splat=0;rings.forEach(g=>g.z=-1);shake=0;stream(0,true);shots.forEach(m=>m.visible=false);mines.forEach(m=>m.visible=false)
  camX=camY=camHeading=null;camYaw=camRoll=blur=redness=0
  dust.forEach(p=>p.visible=false)
  racers.forEach(r=>{r.root.visible=false;r.lean=r.dive=r.lv=r.dv=0;r.pv=r.pvx=0})
@@ -680,13 +752,13 @@ export function draw(t,dt,states,id,menu=false,w=null){
   root.visible=d>z-6.5&&d<z+150
   // Weight shift: the shell rolls away from corners, squats on power and dives on impact.
   const side=clamp((a.vx-r.pvx)/step,-40,40),push=clamp((a.v-r.pv)/step,-40,30);r.pvx=a.vx;r.pv=a.v
-  r.lv+=((side*.0052+a.turn*.05-r.lean)*95-r.lv*9)*step;r.lean=clamp(r.lean+r.lv*step,-.17,.17)
+  r.lv+=((side*.0052+a.turn*.035-r.lean)*95-r.lv*9)*step;r.lean=clamp(r.lean+r.lv*step,-.17,.17)
   r.dv+=((push*.0034-a.land*.05-r.dive)*110-r.dv*9)*step;r.dive=clamp(r.dive+r.dv*step,-.10,.11)
   if(!root.visible)continue
   if(a.ghost>.4&&t*11%1>.55){root.visible=false;continue}
   root.position.set(road(d)+a.x,a.y+.018+.95*(1-cos(a.flip)),-d)
   root.rotation.order='YXZ'
-  root.rotation.set(a.pitch,-angle(d)-a.yaw*1.25,a.roll+a.flip)
+  root.rotation.set(a.pitch,-angle(d)-a.yaw,a.roll+a.flip)
   body.rotation.z=r.lean;body.rotation.x=r.dive+.004*sin(t*41+a.i)*min(1,a.v/20)
   body.position.y=-a.land*.09+.012*sin(d*1.9)*min(1,a.v/15)
   wheels.forEach((g,i)=>{
@@ -704,7 +776,7 @@ export function draw(t,dt,states,id,menu=false,w=null){
  flutter(t);battle(t,dt,w);effects(dt)
  const portrait=cam.aspect<1,quick=clamp(me.v/44,0,1.15)
  camX=follow(camX,me.x,7,dt);camY=follow(camY,me.y,me.grounded===false?5:11,dt);camHeading=follow(camHeading,heading,7,dt)
- camYaw=follow(camYaw,clamp(me.spin||me.wreck?0:me.yaw,-.5,.5)*.42,4.5,dt);camRoll=follow(camRoll,-me.vx*.0048-me.turn*.012,5,dt)
+ camYaw=follow(camYaw,clamp(me.wreck||me.spin?0:me.yaw,-.4,.4)*.5,3.5,dt);camRoll=follow(camRoll,-me.vx*.0040-me.turn*.006,5,dt)
  const slope=clamp((hill(z+9)-hill(z-9))/18,-.12,.16),dist=(portrait?8.6:7.2)+quick*.9+(me.power?.7:0),lift=(portrait?4.5:3.05)-.25*quick+.12*me.land
  const h=camHeading+camYaw,bx=sin(h),bz=cos(h),x0=road(z)+camX*.93+me.x*.07
  const high=max(hill(z-dist)+1.15,camY+lift-slope*dist*.9)
@@ -717,8 +789,8 @@ export function draw(t,dt,states,id,menu=false,w=null){
  redness=follow(redness,menu?0:me.burn>0||me.health<.3?1:0,6,dt)
  if(menu){
   const a=.55+sin(t*.16)*.22
-  cam.position.set(cx+sin(a)*(portrait?8.3:6.6)*(portrait?-1:1),me.y+(portrait?2.5:1.75),-z+cos(a)*(portrait?8.3:6.6))
-  cam.lookAt(cx+(portrait?0:-2.3),me.y+(portrait?.55:.95),-z-.3)
+  cam.position.set(cx+sin(a)*(portrait?9.4:6.6)*(portrait?-1:1),me.y+(portrait?2.5:1.75),-z+cos(a)*(portrait?9.4:6.6))
+  cam.lookAt(cx+(portrait?.35:-2.3),me.y+(portrait?.55:.95),-z-.3)
   camFov=portrait?56:45
  }
  if(look.beam){const g=heading+me.yaw;beamLight.position.set(cx,me.y+2,-z-1.5);beamLight.target.position.set(cx+Math.tan(clamp(g,-1.2,1.2))*20,me.y+.4,-z-21)}
@@ -734,36 +806,42 @@ export function draw(t,dt,states,id,menu=false,w=null){
 // Half-float scene, quarter-size bloom, then filmic grade with speed blur in a single pass.
 const quad=new T.Mesh(new T.PlaneGeometry(2,2)),flatCam=new T.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false
 const flatScene=new T.Scene();flatScene.add(quad)
-const pass=(uniforms,fragment)=>new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'varying vec2 v;'+fragment})
+const pass=(uniforms,fragment)=>new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 v,vOrig;void main(){v=vOrig=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:(fragment.includes('vOrig')?'varying vec2 vOrig;':'varying vec2 v;')+fragment})
 const half={type:T.HalfFloatType,depthBuffer:false},full=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4}),ping=new T.WebGLRenderTarget(4,4,half),pong=new T.WebGLRenderTarget(4,4,half)
 const pick=pass({m:{value:full.texture},px:{value:new T.Vector2()}},'uniform sampler2D m;uniform vec2 px;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i%2==0?-1.:1.,i<2?-1.:1.);c+=min(texture2D(m,v+o*px).rgb,vec3(12.));}c*=.25;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.95,2.1,l),1.);}')
 const smear=pass({m:{value:null},px:{value:new T.Vector2()}},'uniform sampler2D m;uniform vec2 px;void main(){vec3 c=texture2D(m,v).rgb*.20;for(int i=1;i<5;i++){float k=float(i),w=.20*exp(-k*k*.11);c+=(texture2D(m,v+px*k*1.6).rgb+texture2D(m,v-px*k*1.6).rgb)*w;}gl_FragColor=vec4(c*.72,1.);}')
-const grade=pass({m:{value:full.texture},g:{value:ping.texture},speed:{value:0},red:{value:0},ev:{value:1},t:{value:0},wide:{value:1},mid:{value:new T.Vector2(.5,.55)}},`uniform sampler2D m,g;uniform float speed,red,ev,t,wide;uniform vec2 mid;
+const copy=pass({m:{value:full.texture}},'uniform sampler2D m;void main(){gl_FragColor=texture2D(m,v);}')
+const grade=pass({lens:{value:0},m:{value:full.texture},g:{value:ping.texture},speed:{value:0},red:{value:0},ev:{value:1},t:{value:0},wide:{value:1},mid:{value:new T.Vector2(.5,.55)}},`uniform sampler2D m,g;
+#define v0 vOrig
+uniform float speed,red,ev,t,wide,lens;uniform vec2 mid;
 vec3 film(vec3 x){x*=.66;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec2 d=v-mid;float e=smoothstep(.24,.80,length(d*vec2(wide,1.)));vec3 c=texture2D(m,v).rgb;
+float hh(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}
+vec2 drops(vec2 p,float n){vec2 g=vec2(p.x*wide,p.y)*n,o=vec2(0.);vec2 c=floor(g);float h=hh(c+n);if(h<.72)return o;vec2 f=fract(g)-.5-vec2(hh(c+1.7)-.5,hh(c+9.1)-.5)*.5;f.y+=(1.-lens)*.45*h;float r=.10+.16*hh(c+4.4),l=length(f*vec2(1.,.82));return -f*smoothstep(r,r*.35,l)*.75/n;}
+void main(){vec2 v=v0;if(lens>.01){float k=smoothstep(0.,.45,lens);v+=(drops(v,7.)+drops(v+.31,13.))*k;}vec2 d=v-mid;float e=smoothstep(.24,.80,length(d*vec2(wide,1.)));vec3 c=texture2D(m,v).rgb;
 if(speed>.02){float a=speed*e*.026;for(int i=1;i<6;i++)c+=texture2D(m,v-d*a*float(i)).rgb;c/=6.;}
 c+=texture2D(g,v).rgb*.42;c=film(c*ev);
 float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.10);c=mix(c,c*c*(3.-2.*c),.55);c*=mix(vec3(.97,.985,1.04),vec3(1.035,1.,.95),l);
 float vg=smoothstep(1.18,.38,length((v-.5)*vec2(1.15,1.05)));c*=mix(.66,1.,vg);
 c=mix(c,vec3(.75,.06,.02)*(.3+l),red*(1.-vg)*(.75+.25*sin(t*9.)));
-c+=(fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.008;
-gl_FragColor=vec4(pow(c,vec3(1./2.2)),1.);}`)
+c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.012;
+gl_FragColor=vec4(c,1.);}`)
 let scale=1,slow=0,frames=0,W=1,H=1
 function blit(m,to){quad.material=m;renderer.setRenderTarget(to);renderer.render(flatScene,flatCam)}
 function present(t,dt){
  // Drop resolution, never smoothness, when a phone cannot keep up.
  if(dt>0&&dt<.2){slow+=dt;if(++frames===50){const ms=slow*20;if(ms>21&&scale>.62){scale-=.1;resize()}else if(ms<14&&scale<1){scale+=.05;resize()}slow=frames=0}}
  renderer.setRenderTarget(full);renderer.render(scene,cam)
+ if(ponds().some(p=>p.z>me.z-20&&p.z<me.z+170)){blit(copy,mirror);mirrorVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)}
  pick.uniforms.px.value.set(1/W,1/H);blit(pick,ping)
  smear.uniforms.m.value=ping.texture;smear.uniforms.px.value.set(4/W,0);blit(smear,pong)
  smear.uniforms.m.value=pong.texture;smear.uniforms.px.value.set(0,4/H);blit(smear,ping)
- const u=grade.uniforms;u.speed.value=blur;u.red.value=redness;u.ev.value=look.exposure;u.t.value=t%60;u.wide.value=min(1.6,cam.aspect);blit(grade,null)
+ const u=grade.uniforms;u.speed.value=blur;u.red.value=redness;u.lens.value=splat;u.ev.value=look.exposure;u.t.value=t%60;u.wide.value=min(1.6,cam.aspect);blit(grade,null)
 }
 function resize(){
  cam.aspect=innerWidth/innerHeight
  const ratio=min(devicePixelRatio,2,Math.sqrt(1500000/(innerWidth*innerHeight)))*scale
  renderer.setSize(innerWidth*ratio,innerHeight*ratio,false);W=canvas.width;H=canvas.height
- full.setSize(W,H);ping.setSize(max(1,W>>2),max(1,H>>2));pong.setSize(max(1,W>>2),max(1,H>>2))
+ full.setSize(W,H);mirror.setSize(max(1,W>>1),max(1,H>>1));ping.setSize(max(1,W>>2),max(1,H>>2));pong.setSize(max(1,W>>2),max(1,H>>2))
  cam.updateProjectionMatrix()
 }
 resize();addEventListener('resize',()=>{scale=1;resize()})
