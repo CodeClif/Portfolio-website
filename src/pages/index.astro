@@ -12,7 +12,6 @@ const published = Object.entries(posts).map(([path, mod]) => ({
 <BaseLayout>
   <AskNotes />
   <section class="latest">
-    <p><a href={url('race')}>Play Redline ↗</a> · A desert canyon drive</p>
     <h2>Latest</h2>
     {published.map((post) => <article class="post-row"><time>{new Intl.DateTimeFormat('en',{year:'numeric',month:'short',day:'2-digit',timeZone:'UTC'}).format(new Date(post.date)).replace(',','')}</time><a href={url(`posts/${post.slug}`)}>{post.title}</a></article>)}
   </section>

@@ -1,0 +1,155 @@
+const serverEndpoint=""
+import {grid,step,update,loadout} from './physics.mjs'
+const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',prefix='clif-redline-v1-'
+const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('')
+export function valid(s){return s.length===8&&[...s].every(c=>alphabet.includes(c))}
+const clean=p=>({name:String(p?.name||'Driver').trim().slice(0,16)||'Driver',kit:loadout(p?.kit)})
+let library
+export async function connect(invite,profile,emit){
+ if(serverEndpoint)return (await import("./relay.js")).connectServer(serverEndpoint,invite,profile,emit)
+ if(!library)library=new Promise((resolve,reject)=>{
+  const s=document.createElement('script');s.src=new URL('link.js',import.meta.url)
+  s.onload=resolve;s.onerror=()=>{library=null;reject(new Error('Cannot load multiplayer. Try again.'))};document.head.append(s)
+ })
+ await library
+ const host=!invite,key=invite||code(),owner=prefix+key,id=host?owner:prefix+code()+code()
+ const peer=new Peer(id,{secure:true,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}})
+ const links=new Map(),calls=new Map(),incoming=new Map(),audio=new Map()
+ let players=[{id,...clean(profile)}],phase='lobby',closed=false,connected=false,stream=null,pending=false,silent=false
+ let cars,inputs,elapsed,deadline,started,next
+ const deliver=m=>{if(!closed)emit(m)}
+ const send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<36000)c.send(m)}
+ function all(m){for(const c of links.values())send(c,m);deliver(m)}
+ function drop(pid){
+  let call=incoming.get(pid);incoming.delete(pid);call?.close()
+  let a=audio.get(pid);if(a){a.pause();a.srcObject=null;a.remove();audio.delete(pid)}
+ }
+ function stop(){
+  if(stream)stream.getTracks().forEach(t=>t.stop())
+  stream=null;for(const c of calls.values())c.close();calls.clear();deliver({type:'mic',on:false})
+ }
+ function close(){
+  if(closed)return
+  closed=true;clearTimeout(timer);clearInterval(pulse);clearInterval(clock);stop()
+  for(const pid of [...incoming.keys()])drop(pid)
+  peer.destroy()
+ }
+ function fail(message){if(!closed){close();emit({type:'error',message})}}
+ const timer=setTimeout(()=>fail('Room unreachable. Check the code or try another network.'),22000)
+ function roster(){
+  clearTimeout(timer);connected=true
+  const m={type:'roster',players,phase}
+  if(host)all(m);else deliver(m)
+  for(const pid of [...incoming.keys()])if(!players.some(p=>p.id===pid))drop(pid)
+  if(stream)for(const p of players)if(p.id!==id&&!calls.has(p.id)){
+    const call=peer.call(p.id,stream)
+    if(call){calls.set(p.id,call);call.on('close',()=>{if(calls.get(p.id)===call)calls.delete(p.id)})}
+  }
+ }
+ peer.on('call',c=>{
+  if(closed||!players.some(p=>p.id===c.peer)){c.close();return}
+  drop(c.peer);incoming.set(c.peer,c)
+  c.on('stream',s=>{
+   if(closed||incoming.get(c.peer)!==c)return
+   let a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.srcObject=s;a.muted=silent
+   document.body.append(a);audio.set(c.peer,a);a.play().catch(()=>deliver({type:'notice',message:'Tap to enable voice playback.'}))
+  })
+  c.on('close',()=>{if(incoming.get(c.peer)===c)drop(c.peer)})
+  c.answer()
+ })
+ function remove(c){
+  if(links.get(c.peer)!==c)return
+  links.delete(c.peer)
+  if(!host)return fail('Lost connection to the host.')
+  players=players.filter(p=>p.id!==c.peer)
+  if(cars)cars=cars.filter(a=>a.id!==c.peer)
+  calls.get(c.peer)?.close();calls.delete(c.peer);drop(c.peer);roster()
+ }
+ function control(pid,m){
+  if(phase==='race')inputs[pid]={steer:m.steer===1?1:m.steer===-1?-1:0,brake:m.brake===true,boost:m.boost===true,at:elapsed}
+ }
+ function attach(c){
+  if(!c)return fail('Connection failed.')
+  let joined=false,budget=80
+  const expiry=setTimeout(()=>{if(!joined)c.close()},17000)
+  c.on('open',()=>{
+   c.last=performance.now()
+   if(!host){links.set(owner,c);send(c,{type:'join',profile})}
+  })
+  c.on('data',m=>{
+   if(!m||closed||typeof m!=='object')return
+   let now=performance.now();budget=Math.min(80,budget+(now-(c.last||now))*.05)-1;c.last=now
+   if(budget<0){c.close();return}
+   if(host){
+    if(!joined&&m.type==='join'){
+     if(phase!=='lobby'||players.length>=4||links.has(c.peer)){
+      send(c,{type:'reject',message:phase!=='lobby'?'Race in progress. Join after the finish.':'All four slots are full.'})
+      setTimeout(()=>c.close(),700);return
+     }
+     joined=true;links.set(c.peer,c);players.push({id:c.peer,...clean(m.profile)});roster()
+    }else if(joined&&m.type==='control')control(c.peer,m)
+   }else{
+    if(m.type==='reject')return fail(String(m.message).slice(0,80))
+    if(m.type==='roster'&&Array.isArray(m.players)&&m.players.length<=4&&m.players.some(p=>p.id===id)){
+     joined=true;phase=m.phase;players=m.players.map(p=>({id:p.id,...clean(p)}));roster()
+    }
+    if(joined&&['frame','results','start'].includes(m.type)){
+     if(m.type==='start')phase='race'
+     if(m.type==='results')phase='results'
+     deliver(m)
+    }
+   }
+  })
+  c.on('close',()=>{clearTimeout(expiry);remove(c)})
+  c.on('error',()=>remove(c))
+ }
+ peer.on('connection',c=>{if(!host||closed||!c.peer.startsWith(prefix))c.close();else attach(c)})
+ peer.on('open',()=>{if(!connected){if(host)roster();else attach(peer.connect(owner,{serialization:'json',reliable:true}))}})
+ peer.on('error',e=>{
+  if(!connected)return fail(e.type==='peer-unavailable'?'Room not found. Check the code.':'Matchmaking unavailable. Try another network.')
+  if(!closed)deliver({type:'notice',message:'Connection interrupted. Check your network.'})
+ })
+ peer.on('disconnected',()=>{if(!closed&&!peer.destroyed)try{peer.reconnect()}catch{}})
+ const pulse=setInterval(()=>{for(const c of links.values()){
+   if(performance.now()-c.last>18000){remove(c);c.close()}else send(c,{type:'ping'})
+ }},3000)
+ function start(){
+  if(!host||players.length<2||phase!=='lobby')return
+  phase='race';started=performance.now();next=elapsed=-3;deadline=90;inputs={};cars=grid(players)
+  all({type:'start',cars:structuredClone(cars)})
+ }
+ const clock=setInterval(()=>{
+  if(!host||phase!=='race')return
+  const t=(performance.now()-started)/1000-3
+  for(let a of cars)if(elapsed-inputs[a.id]?.at>.65)delete inputs[a.id]
+  for(let i=0;i<72&&elapsed+step<=t;i++){
+   if(elapsed>=0)update(cars,inputs,elapsed)
+   elapsed+=step
+  }
+  if(cars.some(a=>a.done))deadline=Math.min(deadline,elapsed+15)
+  if(elapsed>=deadline||cars.every(a=>a.done)){
+   phase='results';all({type:'results',cars});roster();return
+  }
+  if(elapsed>=next){
+   next=elapsed+.049
+   all({type:'frame',t:elapsed,cars:cars.map(a=>[a.i,a.x,a.z,a.y,a.v,a.vx,a.pitch,a.roll,a.turn,a.fuel,+a.power,a.land,a.done,...a.wheels].map(x=>Math.round(x*1000)/1000))})
+  }
+ },1000/60)
+ return {id,host,key,close,start,back(){if(host&&phase==='results'){phase='lobby';roster()}},
+  input:v=>host?control(id,v):send(links.get(owner),{type:'control',...v}),
+  listen(){silent=!silent;for(let a of audio.values()){a.muted=silent;if(!silent)a.play().catch(()=>{})}return silent},
+  resume(){if(!silent)for(let a of audio.values())if(a.paused)a.play().catch(()=>{})},
+  async voice(){
+   if(stream)return stop()
+   if(pending||closed)return
+   pending=true
+   try{
+    let s=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
+    if(closed){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;s.getAudioTracks()[0].onended=()=>{if(stream===s)stop()}
+    roster();deliver({type:'mic',on:true})
+   }catch{stop();deliver({type:'notice',message:'Allow microphone access in your browser to talk.'})}
+   finally{pending=false}
+  }
+ }
+}

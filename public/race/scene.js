@@ -1,4 +1,5 @@
 import * as T from './three.js'
+import {road,angle,base,hill,ground,grid} from "./physics.mjs"
 const $=s=>document.querySelector(s),canvas=$('canvas')
 const {sin,cos,PI,abs,min,max,pow,exp}=Math, V=(...v)=>new T.Vector3(...v),clamp=T.MathUtils.clamp
 let seed=6093
@@ -326,28 +327,6 @@ const smoke=new T.Mesh(smokeGeo,new T.ShaderMaterial({
  void main(){gl_FragColor=vec4(vec3(.89,.666,.46)*light,opacity*texture2D(cloud,st).a*smoothstep(.35,.58,st.y));}`
 }))
 smoke.frustumCulled=false;scene.add(smoke)
-// The course is measured in metres. Each crest has a distinct takeoff slope.
-const road=z=>14*cos((z-28)/72)-9*sin((z+2)/47)+6*sin((z-12)/109)+4.1*sin((z+24)/30)
-const angle=z=>Math.atan((road(z+1)-road(z-1))*.5)
-const base=z=>.83*sin(z/41)+.46*sin(z/21)+.09*sin(z/8)
-const jumps=[57,474,709]
-function hill(z){
- let y=base(z)
- for(let lip of jumps){
- let d=z-lip
- if(d>=-34&&d<=0)y+=.00355*(34+d)**2
- if(d>0&&d<20)y+=4.1038*(1-d/20)**2
- }
- return y
-}
-const speed=32
-function height(z){
- for(let lip of jumps){
- let dt=(z-lip)/speed
- if(dt>=0&&dt<2.5)return max(hill(z),hill(lip)+dt*(7.85-7.5*dt))
- }
- return hill(z)
-}
 const sky=new T.Mesh(new T.SphereGeometry(340,30,18),new T.ShaderMaterial({
  side:T.BackSide,depthWrite:false,
  vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -491,7 +470,7 @@ function section(id){
  let floor=surface(56,64,(i,j)=>{
  let z=start+64-j,x=(i-28)*(abs(i-28)<=10?1:1+(abs(i-28)-10)*.12)
  let edge=clamp((abs(x)-8)/3,0,1),slope=.38+.22*sin(z/12+x*.12)+.13*sin(x*2+z*.5)
- let y=hill(z)*(1-edge)+edge*(base(z)+slope+abs(x)*.023+.32*cos(z*.47+x))
+ let y=ground(x,z)*(1-edge)+edge*(base(z)+slope+abs(x)*.023+.32*cos(z*.47+x))
  let light=.93-edge*(.31+.09*sin(z*.31+x*2))+.025*sin(z*.63+x)
  return [road(z)+x,y-.036,-z,.5+x/21,z/21,light]
  })
@@ -574,25 +553,6 @@ function gantry(){
  line.scale.set(17,2.125,1);line.rotation.x=-PI/2
 }
 gantry()
-// Only steering changes the driver's line. The pack follows the filmed passes.
-const lanes=[
- [[0,0,0],[30,0,0]],
- [[0,-1,14],[3,-2,13],[8,-.5,9],[12,-2.6,7],[14,.2,7],[18,-2.7,15],[20,-3.5,4],[22,-3.5,-2],[26,-4,-6],[30,-4,-11]],
- [[0,6,5],[3,5.7,4],[7,6,1],[10,6.3,-2],[12,6.5,-6],[30,6.5,-25]],
- [[0,2.2,8],[5,2.6,7],[9,3.5,5],[13,3.3,.6],[15,2.2,11],[19,1,16],[22,3,6],[25,3.6,2],[28,4,-3],[30,4,-9]],
- [[0,-5.6,5],[4,-5,5],[8,-4.2,6],[11,-5,11],[14,-3.5,2],[15.6,-4,-7],[30,-4,-40]]
-]
-const cars=lanes.map((keys,i)=>({...racers[i],keys,i,x:0,z:0}))
-let cursor=0,puff=0,offset=0,velocity=0,time=0,keys={},pointer=0
-const me=cars[0]
-function pose(a,t){
- let j=1,k=a.keys
- while(j<k.length-1&&k[j][0]<t)j++
- let [ta,xa,za]=k[j-1],[tb,xb,zb]=k[j],u=clamp((t-ta)/(tb-ta),0,1)
- u=u*u*(3-2*u)
- a.x=a.i?xa+(xb-xa)*u+.21*sin(t*1.95+a.i):offset
- a.z=t*speed+za+(zb-za)*u
-}
 function effects(dt){
  for(let p of dust)if(p.visible){
  let age=p.age+=dt;p.position.y+=dt*.59;p.position.x+=p.v*dt
@@ -602,12 +562,12 @@ function effects(dt){
  puff+=dt
  while(puff>.043){
  puff-=.043
- for(let a of cars)if(a.z>=me.z-3&&height(a.z)-hill(a.z)<.15)for(let s of [-1,1]){
+ for(let a of cars)if(a.z>=me.z-3&&a.y-hill(a.z)<.17&&a.v>2)for(let s of [-1,1]){
  let p=dust[cursor++%dust.length]
  p.visible=true;p.age=0;p.v=s*(.7+Math.random()*1.65)
  p.position.set(road(a.z-1.9)+a.x+s*1.2,hill(a.z)+.29,-a.z+1.9)
  p.size=1.44;p.rotation=Math.random()*6.28
- p.opacity=p.alpha=a===me?.30:.47
+ p.opacity=p.alpha=(a===me?.34:.46)*min(1,a.v/28)
  }
  }
  let count=0
@@ -617,87 +577,81 @@ function effects(dt){
  }
  smokeGeo.instanceCount=count;centers.needsUpdate=spin.needsUpdate=true
 }
-function draw(t,dt){
- for(let a of cars)pose(a,t)
- const z=me.z,heading=angle(z),cx=road(z)+me.x,cy=height(z)
- while(chunks.length<18&&chunks.length*64<z+362)section(chunks.length-1)
- for(let {start,p} of chunks)p.visible=start>=z-115&&start<z+213
- for(let a of cars.slice(1)){
- if(abs(a.z-z)<4.1&&abs(a.x-offset)<2.85){
- let s=a.x>offset?1:-1;a.x=offset+2.85*s
+
+let cursor=0,puff=0,cars=[],me,camY=null,camX=null,camHeading=null,camFov=52
+const direction=new T.Vector3(36,36,-54)
+const exhaust=[]
+for(const racer of racers){
+ const jets=[]
+ for(const side of [-1,1]){
+ let flame=mesh(racer.body,new T.ConeGeometry(.088,1.16,10),basic({color:0x73e8ff}),side*.52,.64,2.66,false)
+ flame.rotation.x=PI/2;jets.push(flame)
  }
- }
- for(let i=1;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
- const a=cars[i],b=cars[j],gap=Math.abs(a.z-b.z)
- if(gap<5&&abs(a.x-b.x)<3){
- const spread=(3-abs(a.x-b.x))*clamp((5-gap)/1.2,0,1)
- if(abs(a.x)>abs(b.x))a.x+=Math.sign(a.x||1)*spread
- else b.x+=Math.sign(b.x||1)*spread
- }
- }
+ exhaust.push(jets)
+}
+export function resetView(){
+ camX=camY=camHeading=null
+ dust.forEach(p=>p.visible=false)
+ racers.forEach(r=>r.root.visible=false)
+}
+export function draw(t,dt,states,id,menu=false){
+ cars=states;me=cars.find(a=>a.id===id)||cars[0]
+ if(!me)return
+ const z=me.z,heading=angle(z),cx=road(z)+me.x
+ while(chunks.length<18&&chunks.length*64<z+338)section(chunks.length-1)
+ for(let {start,p} of chunks)p.visible=start>=z-105&&start<z+180
+ racers.forEach(r=>r.root.visible=false)
  for(let a of cars){
- let {root,body,wheels}=a,d=a.z,h=height(d),rise=h-hill(d)
- root.visible=d>z-5.1
- root.position.set(road(d)+a.x,h+.025,-d)
+ let {root,body,wheels}=racers[a.i],d=a.z,rise=max(0,a.y-hill(d))
+ root.visible=d>z-4.3&&d<z+130
+ if(!root.visible)continue
+ root.position.set(road(d)+a.x,a.y+.018,-d)
  root.rotation.order='YXZ'
- root.rotation.set(clamp((height(d+2)-height(d-2))/4,-.18,.2),-angle(d)-(a.i?.018*sin(t*1.74+a.i):velocity*.014),0)
- body.rotation.z=(a.i?.015*sin(t*7+a.i):velocity*.007)+.01*sin(d*.64)
- body.rotation.x=.008*sin(d*.83)
- body.position.y=.017*sin(d*.8)+.013*cos(d*1.22)+min(.09,rise*.045)
- wheels.forEach((w,i)=>{w.rotation.x=-d/.55;w.position.y=.56+.025*sin(d*1.27+i*2)-min(.069,rise*.049)})
- const shade=root.children.find(o=>o.geometry===panel)
- if(shade){shade.position.y=.033-rise;shade.material.opacity=.86/(1+rise)}
+ root.rotation.set(a.pitch,-angle(d)-Math.atan2(a.vx,max(a.v,9))*.57,a.roll)
+ body.rotation.x=-a.land*.018
+ body.position.y=-a.land*.052
+ wheels.forEach((w,i)=>{
+  w.rotation.order='YXZ';w.rotation.x=-d/.55
+  w.rotation.y=i%2?0:-a.turn*.3
+  w.position.y=.56+a.wheels[i]
+ })
+ const contact=root.children.find(o=>o.geometry===panel)
+ if(contact){contact.position.y=.037-rise;contact.material.opacity=.84/(1+rise)}
+ for(let jet of exhaust[a.i]){jet.visible=!!a.power;jet.scale.y=.94+.18*sin(t*67)}
  }
  for(let m of windmills)m.rotation.z=t*.59
  for(let {beam,sign} of beams)beam.rotation.z=sign*sin(t*1.5)*.21
- flutter(t)
- effects(dt)
+ flutter(t);effects(dt)
  let shade=clamp((z-254)/28,0,1)*clamp((469-z)/33,0,1)
  smoke.material.uniforms.light.value=1-shade*.4
- const dist=8.95,lead=10
- let slope=clamp((height(z+10)-height(z-9))/19,-.114,.14)
- let jump=clamp((cy-hill(z))*.23,0,1)
- let lift=3.85+.019*sin(z*.9)+.44*jump
- cam.position.set(cx-Math.tan(heading)*dist-velocity*.059+.12*sin(t*2.24),cy+lift-slope*dist,-z+dist)
- cam.lookAt(cx+Math.tan(heading)*lead,cy+.82+lead*slope-jump*.23,-z-lead)
- cam.rotateZ(-.002*velocity+.005*sin(z/18))
- cam.fov=50+3.7*jump;cam.updateProjectionMatrix()
+ const portrait=cam.aspect<1
+ const dist=menu?(portrait?7.9:7.5):portrait?10.2:8.95
+ const follow=(from,to,k)=>from==null?to:from+(to-from)*(1-exp(-k*dt))
+ camX=follow(camX,me.x,8);camY=follow(camY,me.y,10);camHeading=follow(camHeading,heading,9)
+ let slope=clamp((hill(z+9)-hill(z-9))/18,-.09,.13)
+ let lift=(portrait?4.68:3.86)+.1*me.land
+ const ahead=Math.tan(camHeading)
+ const groundCam=max(hill(z-dist)+1.25,camY+lift-slope*dist)
+ cam.position.set(road(z)+camX-ahead*dist,groundCam,-z+dist)
+ cam.lookAt(cx+ahead*10,camY+(portrait?.35:.84)+10*slope,-z-10)
+ cam.rotateZ(-.0023*me.vx)
+ camFov=follow(camFov,(portrait?69:49)+me.v*.067+(me.power?4:0),5)
+ if(menu){
+  cam.position.set(cx+(portrait?2.9:3.65)+sin(t*.23)*.48,me.y+(portrait?3.55:2.92),-z+dist)
+  cam.lookAt(cx-(portrait?1:5.3),me.y+(portrait?1:.46),-z-3)
+  camFov=portrait?63:47
+ }
+ cam.fov=camFov;cam.updateProjectionMatrix()
  sky.position.copy(cam.position);horizon.position.copy(cam.position);horizon.position.y+=24
- sun.target.position.set(Math.round(cx),Math.round(cy),-Math.round(z)-17)
- sun.position.copy(sun.target.position).add(V(36,36,-54))
+ sun.target.position.set(Math.round(cx),Math.round(camY),-Math.round(z)-17)
+ sun.position.copy(sun.target.position).add(direction)
  renderer.render(scene,cam)
 }
 function resize(){
- cam.aspect=16/9
- const width=min(1360,canvas.clientWidth*devicePixelRatio)
- renderer.setSize(width,width*9/16,false);cam.updateProjectionMatrix()
+ cam.aspect=innerWidth/innerHeight
+ let ratio=min(devicePixelRatio,1.55,Math.sqrt(1340000/(innerWidth*innerHeight)))
+ renderer.setSize(innerWidth*ratio,innerHeight*ratio,false)
+ cam.updateProjectionMatrix()
 }
-onresize=resize
-onkeydown=e=>{keys[e.key.toLowerCase()]=true}
-onkeyup=e=>{keys[e.key.toLowerCase()]=false}
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointer=e.clientX<innerWidth/2?-1:1}
-canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))pointer=e.clientX<innerWidth/2?-1:1}
-canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>pointer=0
-onblur=()=>{keys={};pointer=0}
-function advance(dt){
- let steer=pointer||Number(!!(keys.arrowright||keys.d))-Number(!!(keys.arrowleft||keys.a))
- velocity+=(steer*7.2-velocity)*(1-exp(-10*dt))
- offset=clamp(offset+velocity*dt,-6,6)
- time+=dt
- if(time>=30.45){
- time=offset=velocity=0
- dust.forEach(p=>p.visible=false)
- }
- draw(time,dt)
-}
-resize()
+resize();addEventListener('resize',resize)
 for(let i=-1;i<5;i++)section(i)
-draw(0,0)
-$('p').remove()
-let last=0
-function frame(now){
- const dt=last?min(.09,(now-last)/1000):0;last=now
- if(!document.hidden)advance(dt)
- requestAnimationFrame(frame)
-}
-requestAnimationFrame(frame)

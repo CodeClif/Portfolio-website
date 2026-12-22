@@ -1,13 +1,47 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Redline | Dust Run</title>
-<style>
-*{margin:0;touch-action:none;user-select:none;-webkit-user-select:none}
-body{background:#080605;overflow:hidden;color:#d8c8b8;font:14px system-ui}
-canvas,div{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(100vw,177.78dvh);height:min(56.25vw,100dvh)}
-div{pointer-events:none;background:radial-gradient(ellipse at 51% 42%,transparent 37%,#2a0a002e 100%)}
-p{position:fixed;top:50%;width:100%;text-align:center}
-aside{display:none}@media(orientation:portrait){aside{display:block;position:fixed;top:calc(50% + 34vw);width:100%;text-align:center;color:#998f87;font-size:12px}}
-</style></head><body>
-<p>Loading canyon…</p><canvas aria-label="Redline. Hold the left or right half of the screen to steer, or use the arrow keys."></canvas><div></div><aside>Rotate for the full view</aside>
-<script>if(!document.querySelector('canvas').getContext('webgl2',{antialias:true}))document.querySelector('p').textContent='This drive needs WebGL 2.'</script>
-<script type=module src="./drive.js"></script></body></html>
+<!doctype html><html lang=en><head>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Redline • Clif Code</title>
+<meta name="theme-color" content="#18100d"><meta name="description" content="Race through the canyon solo or invite up to three friends. Tune your buggy, hit the jumps and race to the line.">
+<meta property="og:title" content="Redline • Dust Run"><meta property="og:description" content="A four-driver desert sprint. Join with a room code.">
+<link rel=stylesheet href="./race.css">
+</head><body data-screen="home">
+<canvas aria-label="Redline desert race"></canvas><div id="shade"></div>
+<header><a href="../fun/" id="exit">‹　Fun</a><div class="row">
+<button id="mic" hidden>Mic off</button><button id="listen" hidden>Voice on</button>
+<button id="pause" hidden>Pause</button><button id="leave" hidden>Leave</button></div></header>
+<main>
+<section id="home">
+<div class="title"><div class="kicker"><i></i> DUST RUN</div><h1>RED<span>LINE</span></h1></div>
+<div class="actions">
+<button class="gold" id="solo">Solo race <span>→</span></button>
+<button id="friends">Race friends <span>2–4</span></button>
+<button id="garage">Garage <span id="parts"></span></button>
+</div>
+</section>
+<section class="card" id="tune" hidden><div class="kicker">GARAGE</div><h2>Tune your car</h2>
+<p id="points"></p><div id="tuners"></div><button class="gold" id="save">Save setup <span>✓</span></button></section>
+<section class="card" id="multi" hidden><div class="kicker">PRIVATE RACE</div><h2>Race friends</h2>
+<label>Driver name<input id="name" maxlength=16 placeholder="Driver" autocomplete=off></label>
+<button id="create" class="gold">Create room <span>+</span></button>
+<div class="row"><input id="code" placeholder="Invite code" aria-label="Invite code" autocapitalize="characters" maxlength=10 autocomplete=off spellcheck=false><button id="join">Join</button></div>
+<p id="status" role=status>Share a code with up to three friends. Keep the host's tab open.</p>
+<button class="back">Back</button></section>
+<section class="card" id="lobby" hidden><div class="kicker">INVITE CODE</div>
+<div class="row"><h2 id="room"></h2><button id="copy">Copy</button></div>
+<button id="share" class="gold">Share invite <span>↗</span></button>
+<div id="drivers"></div><p id="waiting"></p><button id="start">Start race</button>
+</section>
+<section class="card" id="result" hidden><div class="kicker">FINISH</div><h2 id="outcome"></h2><div id="times"></div>
+<p id="record"></p><button id="again" class="gold">Race again</button><button class="back">Main menu</button></section>
+<section class="card" id="paused" hidden><h2>Paused</h2><button class="gold" id="resume">Resume</button><button class="back">Main menu</button></section>
+</main>
+<div id="hud" hidden>
+<div id="position"></div><div id="line"><div></div></div>
+<div id="count"></div><div id="tip">Auto throttle · Steer with A / D or arrows · S brakes · Space boosts</div>
+<div id="controls"><div class="row"><button data-input="left" aria-label="Left">‹</button><button data-input="right" aria-label="Right">›</button></div>
+<div id="speed"></div><div class="row"><button data-input="brake">Brake</button><button data-input="boost">Boost</button></div></div>
+</div>
+<div id="toast" hidden role=status></div><div id="boot">LOADING CANYON…</div>
+<script type=module src="./play.js"></script>
+<script>window.addEventListener('error',e=>{if(!document.querySelector('#boot').hidden)document.querySelector('#boot').textContent='Cannot load the race. Check WebGL 2 and refresh.'},true)</script>
+</body></html>
