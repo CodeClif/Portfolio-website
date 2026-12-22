@@ -9,7 +9,7 @@ export const games = {
   },
   race: {
     title: 'Redline: Dust Run',
-    description: 'Take the wheel and thread a winding road through a desert canyon.',
+    description: 'Tune your buggy and race through the canyon solo or with up to three friends. Join by code with optional voice chat.',
     alt: 'Illustration of a desert highway winding between layers of red canyon rock.',
   },
 };

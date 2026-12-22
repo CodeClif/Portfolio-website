@@ -171,7 +171,7 @@ function play(dt,now){
    if(elapsed>=0)update(cars,controls,elapsed)
    elapsed+=step;carry-=step
   }
-  if(cars[0].done||elapsed>deadline)return result(cars)
+  if(cars[0].done||elapsed>deadline){while(elapsed<deadline&&cars.some(a=>!a.done)){update(cars,controls,elapsed);elapsed+=step}return result(cars)}
  }
  let mine=cars.find(c=>c.id===me);if(!mine)return
  draw(now*.001,dt,cars,me)
