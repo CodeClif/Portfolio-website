@@ -84,7 +84,7 @@ export function update(cars,controls,time,dt=step){
    a.wp+=dt*(a.v-prev)/dt*.29
   }
   a.x+=a.vx*dt
-  if(abs(a.x)>7){a.x=Math.sign(a.x)*7;a.vx*=-.27;a.v=max(a.v*.994,min(a.v,10))}
+  if(abs(a.x)>7){a.x=Math.sign(a.x)*7;if(abs(a.vx)>1)a.v*=.94;a.vx*=-.27}
   const ds=dt*a.v/Math.hypot(1,Math.tan(angle(a.z)))
   a.z+=ds
   suspension(a,dt)
