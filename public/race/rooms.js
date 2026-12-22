@@ -1,9 +1,9 @@
 const serverEndpoint=""
-import {grid,step,update,loadout,newWorld,snapshot,trackId} from './physics.mjs'
+import {grid,step,update,loadout,carId,newWorld,snapshot,trackId} from './physics.mjs'
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',prefix='clif-redline-v1-'
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('')
 export function valid(s){return s.length===8&&[...s].every(c=>alphabet.includes(c))}
-const clean=p=>({name:String(p?.name||'Driver').trim().slice(0,16)||'Driver',kit:loadout(p?.kit)})
+const clean=p=>({name:String(p?.name||'Driver').trim().slice(0,16)||'Driver',kit:loadout(p?.kit),car:carId(p?.car)})
 let library
 export async function connect(invite,profile,emit){
  if(serverEndpoint)return (await import("./relay.js")).connectServer(serverEndpoint,invite,profile,emit)

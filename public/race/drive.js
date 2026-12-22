@@ -1,5 +1,5 @@
 import {draw,resetView,setTrack,setView,views,setQuality} from './scene.js'
-import {grid,loadout,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
+import {grid,loadout,garage,carId,gearbox,closed,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
 import {packSize} from './assets.js'
@@ -9,9 +9,11 @@ const read=k=>{try{return localStorage.getItem('redline.'+k)}catch{}}
 function store(k,v){try{localStorage.setItem('redline.'+k,v)}catch{}}
 let kit=loadout(),name=read('name')||'',screen,room=null,roster=[],busy=false,generation=0
 try{kit=loadout(JSON.parse(read('kit')))}catch{}
+let ride=carId(+read('car'))
 $('#name').value=name
 const colours=['#ef5244','#ffe18d','#6fd5c4','#9ab1f8','#aaa']
-const preview=grid([{id:'me'},{id:'a'},{id:'b'}])
+const others=n=>[0,1,2,3,4].filter(c=>c!==n)
+const preview=grid([{id:'me',car:ride},{id:'a',car:others(ride)[0]},{id:'b',car:others(ride)[1]}])
 preview[1].z=10;preview[2].z=16
 let world=null,course=trackId(+read('track')),shoot=false,beeps=0
 let cars=preview,me='me',elapsed=0,carry=0,last=0,nextInput=0,toastTimer,deadline,latest=0
@@ -83,8 +85,19 @@ function tune(){
  $('#tuners').append(row)
  })
 }
-$('#garage').onclick=()=>{tune();show('tune')}
-$('#save').onclick=()=>{store('kit',JSON.stringify(kit));show('home')}
+// Garage: one car on show, engine running.
+function pickCar(d=0){
+ ride=(ride+d+garage.length)%garage.length;store('car',ride)
+ const c=garage[ride],rest=others(ride);preview.forEach((p,i)=>p.car=i?rest[i-1]:ride)
+ set('#carname',c.name);set('#carnote',c.engine+' · '+c.note)
+ $('#bars').replaceChildren(...['Speed','Launch','Grip','Armour'].map((n,i)=>{const e=document.createElement('div');e.innerHTML='<span>'+n+'</span><u><u style="width:'+c.bars[i]*100+'%"></u></u>';return e}))
+ sound.prepare(ride,rest)
+}
+document.querySelectorAll('.pick button').forEach((b,i)=>b.onclick=()=>pickCar(i?1:-1))
+$('#garage').onclick=()=>{pickCar();show('cars')}
+$('#drivecar').onclick=()=>show('home')
+$('#totune').onclick=()=>{tune();show('tune')}
+$('#save').onclick=()=>{store('kit',JSON.stringify(kit));show('cars')}
 function launch(gridCars,id,n){
  course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
  resetView();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
@@ -92,7 +105,7 @@ function launch(gridCars,id,n){
  set('#tip',matchMedia('(pointer:coarse)').matches?'Slide your thumb to steer · gas is automatic':'Get ready');set('#keys','A D steer　S drift　Space boost　F fire　C camera'+(room?'　M mic':'　Esc pause'))
 }
 function solo(){
- launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0',course)
+ launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,car:i?others(ride)[i-1]:ride,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0',course)
 }
 $('#solo').onclick=solo
 const clock=t=>t?t.toFixed(2)+' s':'DNF'
@@ -104,8 +117,8 @@ function result(states){
  set('#outcome',!mine.done?'Time up':idx===0?'Victory':('P'+(idx+1)+' / '+ranking.length))
  $('#times').replaceChildren()
  ranking.forEach((a,i)=>addRow('#times',(i+1)+'　'+a.name+(room&&a.id===me?' · You':'')+(a.wrecks?'　'+a.wrecks+(a.wrecks>1?' wrecks':' wreck'):''),clock(a.done),a.i))
- const best=Number(read('best.'+course))||Infinity
- if(mine.done&&mine.done<best)store('best.'+course,String(mine.done))
+ const best=Number(read('lap.'+course))||Infinity
+ if(mine.done&&mine.done<best)store('lap.'+course,String(mine.done))
  set('#record',mine.done&&mine.done<best?'New personal best':best<Infinity?'Personal best · '+clock(best):'')
  set('#again',room?room.host?'Back to room':'Waiting for host':'Race again')
  $('#again').disabled=!!room&&!room.host
@@ -154,7 +167,7 @@ async function openRoom(create){
  busy=true;$('#create').disabled=$('#join').disabled=true;status(create?'Opening room…':'Connecting to host…')
  const attempt=++generation
  try{
-  const link=await connect(invite,{name:name||(create?'Host':'Driver'),kit},m=>{if(generation===attempt)events(m)})
+  const link=await connect(invite,{name:name||(create?'Host':'Driver'),kit,car:ride},m=>{if(generation===attempt)events(m)})
   if(generation!==attempt)return link.close()
   room=link
  }catch(e){if(generation===attempt){hangup();status(e.message)}}
@@ -205,6 +218,7 @@ $('#pause').onclick=()=>{if(!room)show('paused')}
 $('#resume').onclick=()=>{last=performance.now();show('race')}
 onkeydown=e=>{
  if(screen==='home'&&e.code==='Enter'&&e.target===document.body){e.preventDefault();return solo()}
+ if(screen==='cars'){if(e.code==='ArrowLeft'||e.code==='ArrowRight')return pickCar(e.code==='ArrowLeft'?-1:1);if(e.code==='Escape'||e.code==='Enter'&&e.target===document.body)return show('home')}
  if(screen==='paused'&&e.code==='Escape')return $('#resume').click()
  if(screen==='result'&&e.code==='Enter'&&e.target===document.body&&!$('#again').disabled){e.preventDefault();return $('#again').click()}
  if(screen!=='race')return
@@ -263,7 +277,7 @@ function play(dt,now){
     if((k==='flip'||k==='yaw'||k==='x'&&a.ghost>2.2)&&Math.abs(target-a[k])>2.5)a[k]=target
     else a[k]+=(target-a[k])*ease
    }
-   if(a!==mine)settle(a)
+   if(a!==mine){settle(a);if(elapsed>0&&!a.done){a.grounded=a.wheels.some(w=>w>-.235);a.air=a.grounded?0:(a.air||0)+dt;gearbox(a,a.wreck||a.spin?0:1,dt)}}
   }
  }else{
   carry+=dt;const controls={[me]:input()}
@@ -281,7 +295,7 @@ function play(dt,now){
   if(e.k==='wreck'){const by=cars.find(c=>c.id===e.by),who=cars.find(c=>c.i===e.i);if(who)toast(by&&by!==who?(by===mine?'You':by.name)+' wrecked '+(who===mine?'you':who.name):who===mine?'Wrecked':who.name+' wrecked')}
  }
  world.events=[]
- sound.drive(mine,!mine.done,!!track.wind)
+ sound.drive(mine,!mine.done,{cars,windy:!!track.wind,view:cameraView,walls:closed(mine.z)&&mine.z<finish,wait:Math.max(0,-elapsed),t:now*.001})
  if(now-lastTalk>120){lastTalk=now;speakers()}
  $('#hud').classList.toggle('weak',!!room&&now-latest>900)
  const n=elapsed<0?Math.ceil(-elapsed):0
@@ -302,15 +316,17 @@ function play(dt,now){
  if($('#speed').dataset.v!==String(value)){
   $('#speed').dataset.v=value;set('#speed b',String(value))
  }
+ const revs=Math.min(1,mine.rpm);set('#gear',elapsed<0?'N':String(mine.gear+1));$('#revs u').style.transform='scaleX('+revs.toFixed(3)+')';$('#speed').classList.toggle('hot',revs>.93)
  $('#acts').style.setProperty('--fuel',mine.fuel*100+'%')
 }
 function frame(now){
  let dt=Math.min(.22,(now-last)*.001);last=now
  if(screen==='race')play(dt,now)
- else if(screen!=='paused'&&now-lastMenu>60){draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers()}
+ else if(screen!=='paused'&&now-lastMenu>60){draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
  requestAnimationFrame(frame)
 }
 let lastMenu=0,lastTalk=0
+setTimeout(()=>sound.prepare(ride,others(ride)),900)
 if(matchMedia('(pointer:fine)').matches&&!matchMedia('(pointer:coarse)').matches)document.body.classList.add('desk')
 turnCamera(0,+read('camera')||0)
 using=setQuality(wanted,now=>{using=now;segments()});segments()

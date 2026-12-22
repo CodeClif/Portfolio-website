@@ -1,5 +1,37 @@
 const {sin,cos,abs,min,max,atan,hypot,exp}=Math
 export const clamp=(v,a,b)=>min(b,max(a,v)),step=1/120
+// Every track shape is written for the original pace, then stretched so faster cars keep the same rhythm.
+const long=1.42
+// Five cars, five characters. top in m/s before tuning, pull is engine force, red in engine speed.
+export const garage=[
+ {name:'Dustfang',engine:'5.7 V8',note:'All-rounder',top:53,pull:1,grip:.4,tough:1,gears:6,bars:[.76,.78,.72,.7]},
+ {name:'Hornet',engine:'Turbo inline 5',note:'Rally grip',top:51.8,pull:1.1,grip:2.2,tough:.96,gears:6,bars:[.66,.9,.95,.62]},
+ {name:'Nomad',engine:'Turbo inline 6',note:'Heavy and hard to stop',top:52.4,pull:.97,grip:1.3,tough:1.22,gears:6,bars:[.7,.72,.84,.95]},
+ {name:'Cobalt',engine:'5.2 V10',note:'Fastest, thin armour',top:55.6,pull:.98,grip:1,tough:.84,gears:7,bars:[.98,.74,.8,.42]},
+ {name:'Skull',engine:'Supercharged 7.0 V8',note:'Raw power, loose tail',top:53.4,pull:1.14,grip:-.9,tough:1.08,gears:5,bars:[.8,1,.5,.82]}
+]
+export const carId=n=>Number.isInteger(n)&&garage[n]?n:0
+// Road speed at which each gear reaches the red line. Top gear leaves room for a boost.
+const ratios=garage.map(c=>Array.from({length:c.gears},(_,g)=>c.top*(g===c.gears-1?1.36:.23+.80*(g/(c.gears-1))**.92)))
+export const gearTop=(car,g)=>ratios[car][g]
+// Gear, engine speed (1 is the red line) and throttle. Guests run this for every car they watch.
+export function gearbox(a,throttle,dt){
+ const set=ratios[a.car],last=set.length-1
+ a.shift=max(0,a.shift-dt)
+ if(a.v<1)a.gear=0
+ else if(!a.shift){
+  if(a.gear<last&&a.v>set[a.gear]*(throttle>.5?.975:.8)&&a.grounded!==false){a.gear++;a.shift=.17;a.change=1}
+  else if(a.gear>0&&a.v<set[a.gear-1]*(a.drift?.9:.74)){a.gear--;a.shift=.12;a.change=-1}
+ }
+ a.throttle=a.shift>.05&&a.change>0?0:throttle
+ // Tyres spin up off the line and in the air; the engine never drops below idle.
+ let want=a.v/set[a.gear]
+ if(a.gear===0&&throttle)want=max(want,.62)
+ if(a.drift)want=min(1.02,want*1.10)
+ if(a.grounded===false&&throttle&&a.air>.12)want=1.03
+ if(a.shift>0&&a.change<0)want=min(1,want*1.08)
+ a.rpm+=(max(.13,want)-a.rpm)*(1-exp(-dt*(a.shift>0?15:a.grounded===false?7:19)))
+}
 // Every track is a pure function of distance, so solo, host and server agree on it.
 export const tracks=[
  {name:'Red Canyon',note:'Tight walls, big jumps',finish:1852,barrels:.5,slicks:0,ponds:11,wind:0,
@@ -16,6 +48,9 @@ export const tracks=[
   jumps:[260,640,980,1330],closed:z=>z>1050&&z<1210}
 ]
 export const trackId=n=>Number.isInteger(n)&&tracks[n]?n:0
+for(const t of tracks){
+ const {road,base,closed}=t;t.road=z=>road(z/long);t.base=z=>base(z/long);t.closed=z=>closed(z/long);t.jumps=t.jumps.map(l=>Math.round(l*long));t.finish=Math.round(t.finish*long)
+}
 export let track=tracks[0],finish=track.finish
 export function useTrack(n){track=tracks[trackId(n)];finish=track.finish;if(!track.wells)dig()}
 export const road=z=>track.road(z),base=z=>track.base(z),closed=z=>track.closed(z)
@@ -24,8 +59,8 @@ export function hill(z){
  let y=base(z)
  for(let lip of track.jumps){
   const d=z-lip
-  if(d>=-34&&d<=0)y+=.00355*(34+d)**2
-  if(d>0&&d<20)y+=4.1038*(1-d/20)**2
+  if(d>=-48&&d<=0)y+=.00178117*(48+d)**2
+  if(d>0&&d<28)y+=4.1038*(1-d/28)**2
  }
  return y
 }
@@ -38,8 +73,8 @@ function dig(){
  const gap=(finish-220)/track.ponds
  for(let i=0;i<track.ponds;i++){
   let best=null
-  for(let z=130+i*gap;z<130+(i+.8)*gap;z+=3){
-   if(!track.jumps.every(l=>z<l-48||z>l+42)||(z-96)%128<14||(z-96)%128>114)continue
+  for(let z=170+i*gap;z<170+(i+.8)*gap;z+=3){
+   if(!track.jumps.every(l=>z<l-64||z>l+56)||(z-120)%180<16||(z-120)%180>164)continue
    const tilt=max(abs(hill(z+7)-hill(z)),abs(hill(z-7)-hill(z)))
    if(!best||tilt<best.tilt)best={z,tilt}
   }
@@ -74,13 +109,13 @@ export const FIRE=1,MINE=2,SHIELD=3,NITRO=4,ammo=[0,3,2,1,1]
 function layout(n){
  let seed=771+n*9173
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const clear=z=>track.jumps.every(l=>z<l-42||z>l+62),boxes=[],hazards=[]
- for(let z=96,k=0;z<finish-70;z+=128){
+ const clear=z=>track.jumps.every(l=>z<l-58||z>l+84),boxes=[],hazards=[]
+ for(let z=120,k=0;z<finish-90;z+=180){
   let at=z;while(!clear(at))at+=9
   for(const x of [-4.1,0,4.1])boxes.push({x,z:at,kind:[FIRE,NITRO,SHIELD,FIRE,MINE][k++%5],until:-9})
  }
  // Nothing solid on the racing line: drums and oil keep to the edges, clear of pools.
- for(let z=150;z<finish-60;z+=52+rnd()*46){
+ for(let z=200;z<finish-80;z+=72+rnd()*62){
   const r=rnd(),kind=r<track.barrels?'barrel':r<track.barrels+track.slicks?'slick':null,x=(rnd()<.5?-1:1)*(kind==='slick'?1.5+rnd()*3:4.9+rnd()*1.2)
   if(!kind||!clear(z)||boxes.some(b=>abs(b.z-z)<13)||ponds().some(p=>abs(p.z-z)<p.rz+7))continue
   hazards.push({x,z,kind,gone:false})
@@ -95,8 +130,8 @@ export function loadout(v){
  return Array.isArray(v)&&v.length===3&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=3)&&v[0]+v[1]+v[2]<=5?v.slice():[2,2,1]
 }
 export function grid(players){
- return players.map(({id,name,kit,bot},i)=>({
-  id,name,i,kit:loadout(kit),bot:!!bot,x:[0,-3.4,3.4,-6.5,6.5][i],z:0,v:0,vx:0,turn:0,y:hill(0),vy:0,pitch:0,roll:0,wp:0,wr:0,
+ return players.map(({id,name,kit,bot,car},i)=>({
+  id,name,i,car:carId(car),gear:0,rpm:.13,shift:0,change:0,throttle:0,kit:loadout(kit),bot:!!bot,x:[0,-3.4,3.4,-6.5,6.5][i],z:0,v:0,vx:0,turn:0,y:hill(0),vy:0,pitch:0,roll:0,wp:0,wr:0,
   fuel:1,power:false,air:0,land:0,done:0,bumps:0,grounded:true,wheels:[0,0,0,0],
   yaw:0,flip:0,drift:false,health:1,burn:0,spin:0,spinDir:1,slick:0,shield:0,wreck:0,ghost:0,item:0,rounds:0,reload:0,by:null,wrecks:0,wet:0
  }))
@@ -141,6 +176,7 @@ function hurt(w,a,amount,by){
  if(a.ghost>0||a.wreck>0||a.done)return false
  if(!a.bot&&w.bots?.has(by))amount*=.55
  if(a.burn>.6)amount*=.6
+ amount/=garage[a.car].tough
  if(a.shield>0){a.shield=max(0,a.shield-2.2);say(w,'block',a);return false}
  a.health-=amount
  if(by&&by!==a.id)a.by=by
@@ -164,33 +200,33 @@ function blast(w,cars,x,z,y,radius,power,by){
 function think(a,cars,w,time,curve){
  let aim=sin(a.z/48+a.i*1.13)*3.9,fire=false
  if(w){
-  if(!a.item)for(const b of w.boxes)if(b.z>a.z+4&&b.z<a.z+46&&b.until<time&&b.x*(a.i%2?1:-1)>=0){aim=b.x;break}
+  if(!a.item)for(const b of w.boxes)if(b.z>a.z+4&&b.z<a.z+64&&b.until<time&&b.x*(a.i%2?1:-1)>=0){aim=b.x;break}
   for(const b of cars)if(b!==a&&!b.done&&!b.wreck){
    const dz=b.z-a.z,dx=abs(b.x-a.x)
-   if(a.item===FIRE&&dz>6&&dz<42&&dx<2.4&&sin(time*2.1+a.i*2)>.35)fire=true
+   if(a.item===FIRE&&dz>6&&dz<50&&dx<2.4&&sin(time*2.1+a.i*2)>.35)fire=true
    if(a.item===MINE&&dz<-5&&dz>-17&&dx<2.6)fire=true
   }
   if(time<9)fire=false
   if(a.item===SHIELD&&(a.health<.75||a.burn))fire=true
-  if(a.item===NITRO&&abs(curve)<.004)fire=true
+  if(a.item===NITRO&&abs(curve)<.002)fire=true
  }
- for(const b of cars)if(b!==a&&b.z>a.z&&b.z-a.z<13&&abs(b.x-a.x)<2.85)aim=b.x+(a.x>b.x?3:-3)
- if(w)for(const h of [...w.hazards,...w.mines])if(!h.gone&&h.z>a.z&&h.z-a.z<30&&abs(h.x-aim)<2.7)aim=h.x+(h.x>0||h.x>-1&&a.x<h.x?-3.3:3.3)
- return {steer:clamp((aim-a.x)*.28+curve*10,-1,1),boost:a.z>65*a.i&&((time+a.i*2)%11)<1.35,fire}
+ for(const b of cars)if(b!==a&&b.z>a.z&&b.z-a.z<18&&abs(b.x-a.x)<2.85)aim=b.x+(a.x>b.x?3:-3)
+ if(w)for(const h of [...w.hazards,...w.mines])if(!h.gone&&h.z>a.z&&h.z-a.z<42&&abs(h.x-aim)<2.7)aim=h.x+(h.x>0||h.x>-1&&a.x<h.x?-3.3:3.3)
+ return {steer:clamp((aim-a.x)*.28+curve*18,-1,1),boost:a.z>92*a.i&&((time+a.i*2)%11)<1.35,fire}
 }
 export function update(cars,controls,time,dt=step,w=null){
  if(w){useTrack(w.track);if(!w.bots)w.bots=new Set(cars.filter(a=>a.bot).map(a=>a.id))}
  const people=cars.filter(a=>!a.bot&&!a.done),pace=people.length?people.reduce((s,a)=>s+a.z,0)/people.length:null
  for(const a of cars){
   if(a.done)continue
-  const [engine,grip]=a.kit
+  const [engine,tyres]=a.kit,car=garage[a.car],grip=tyres+car.grip*.45
   const curve=(angle(a.z+3)-angle(a.z-3))/6
   for(const k of ['burn','slick','shield','ghost','reload'])a[k]=max(0,a[k]-dt)
   if(!a.wreck)a.health=min(1,a.health+dt*.022)
   if(a.wreck>0){
    a.wreck-=dt;a.v*=exp(-1.5*dt);a.vx*=exp(-2*dt);a.power=a.drift=false;a.turn*=.98
    if(a.wreck>.8)a.flip+=a.spinDir*dt*Math.PI*2/1
-   if(a.wreck<=0)Object.assign(a,{wreck:0,flip:0,yaw:0,health:1,ghost:2.4,x:0,vx:0,v:24,y:hill(a.z)+.4,vy:0,pitch:0,roll:0,wp:0,wr:0,by:null})
+   if(a.wreck<=0)Object.assign(a,{wreck:0,flip:0,yaw:0,health:1,ghost:2.4,x:0,vx:0,v:34,gear:2,y:hill(a.z)+.4,vy:0,pitch:0,roll:0,wp:0,wr:0,by:null})
   }
   const input=a.wreck?{}:a.bot?think(a,cars,w,time,curve):controls[a.id]||{}
   const lost=a.wreck>0
@@ -201,18 +237,22 @@ export function update(cars,controls,time,dt=step,w=null){
   a.drift=!lost&&!!input.brake&&abs(a.turn)>.35&&a.v>14&&a.grounded
   a.power=!lost&&!!input.boost&&(!input.brake||a.drift)&&a.fuel>.004&&a.grounded
   a.fuel=clamp(a.fuel+dt*(a.power?-.30:a.drift?.24:input.boost?0:.049),0,1)
+  gearbox(a,lost||input.brake&&!a.drift||a.spin?0:1,dt)
   if(a.grounded&&!a.wreck){
    const edge=clamp((abs(a.x)-6.5)/1.6,0,1)
-   const target=(a.bot?35.7+a.i*.35+(pace===null?0:clamp((pace-a.z)*.07,-4.5,4)):36.6+engine*1.35)+(a.power?14:0)-(a.burn?5:0)-(1-a.health)*3
-   let accel=(12.5+engine*1.1)*(1-(a.v/target)**2)+(a.power?10:0)-edge*a.v*.15-a.wet*a.v*.95
-   accel-=abs(a.turn)*a.v*(a.drift?.10:.045)+9.81*sin(a.pitch)
+   // Engine force falls as the gears get taller, the tyres cap it at low speed, and drag sets the top.
+   const top=a.bot?50.4+a.i*.45+(pace===null?0:clamp((pace-a.z)*.06,-6,5.5)):car.top+engine*1.7,set=ratios[a.car],lug=set[set.length-1]
+   const force=g=>{const x=min(1.05,a.v/set[g]);return (1.08-.62*(x-.78)**2)/set[g]}
+   const cruise=5.6*car.pull*(1+engine*.035),pull=cruise*force(a.gear)/((1.08-.62*(top/lug-.78)**2)/lug),drag=cruise*(a.v/top)**2
+   let accel=min(pull*a.throttle,14.2+grip*.5)*(1-(1-a.health)*.12-(a.burn?.3:0))-drag+(a.power?8.8*(1-(a.v/(top*1.75))**2):0)-edge*a.v*.12-a.wet*a.v*.8
+   accel-=abs(a.turn)*a.v*(a.drift?.085:.036)+9.81*sin(a.pitch)
    if(a.spin)accel=min(accel,-4)
-   if(input.brake&&!a.drift)accel=-18
-   a.v=clamp(a.v+accel*dt,0,max(a.v,target+4))
+   if(input.brake&&!a.drift)accel=-23
+   a.v=clamp(a.v+accel*dt,0,84)
    const loose=(a.slick?.55:1)*(a.spin?.75:1)*(a.wet>.03?.85:1)
-   const maxGrip=(20+grip*3.4)*(a.drift?1.22:1)*loose
+   const maxGrip=(21+grip*3.4)*(a.drift?1.22:1)*loose
    const required=curve*a.v*a.v
-   const yaw=(a.turn*min(a.v*.42,9.2)*(a.drift?1.3:1)-a.vx)*(4.6+grip*.5)*(a.drift?.7:1)*loose
+   const yaw=(a.turn*min(a.v*.36,10.4)*(a.drift?1.3:1)-a.vx)*(4.6+grip*.5)*(a.drift?.7:1)*loose
    a.vx+=dt*(clamp(yaw+required*.9,-maxGrip,maxGrip)-required+gust(a.z,time))
    a.wr+=clamp(a.vx-last,-.4,.4)*.15
    a.wp+=clamp(a.v-prev,-.4,.4)*.2
@@ -220,7 +260,7 @@ export function update(cars,controls,time,dt=step,w=null){
   // The nose follows the direction of travel; a drift or a knock hangs the tail out a set amount.
   if(a.spin>0)a.spin=max(0,a.spin-dt)
   if(!a.wreck){
-   const target=clamp(Math.atan2(a.vx,max(a.v,14))*.85+(a.drift?a.turn*.27:0)+(a.spin?a.spinDir*.36*sin(Math.PI*a.spin/SKID):0),-.5,.5)
+   const target=clamp(Math.atan2(a.vx,max(a.v,18))*1.0+(a.drift?a.turn*.27:0)+(a.spin?a.spinDir*.36*sin(Math.PI*a.spin/SKID):0),-.5,.5)
    a.yaw+=(target-a.yaw)*(1-exp(-dt*(a.drift?5:8)))
   }
   a.x+=a.vx*dt
@@ -228,7 +268,7 @@ export function update(cars,controls,time,dt=step,w=null){
   if(abs(a.x)>wall){
    const side=Math.sign(a.x),speed=abs(a.vx)
    a.x=side*wall;a.v=max(8,a.v-speed*.12-dt*5)
-   if(closed(a.z)&&speed>7&&a.v>18){a.v*=.85;hurt(w,a,.03+speed*.01);say(w,'hit',a)}
+   if(closed(a.z)&&speed>7&&a.v>25){a.v*=.85;hurt(w,a,.03+speed*.01);say(w,'hit',a)}
    a.vx*=-.18
   }
   const ds=dt*a.v/Math.hypot(1,Math.tan(angle(a.z)))
@@ -249,10 +289,10 @@ export function update(cars,controls,time,dt=step,w=null){
   }
   if(input.fire&&a.item&&!a.reload&&!lost){
    a.reload=.42;a.rounds--
-   if(a.item===FIRE){w.shots.push({n:w.serial++,x:a.x,z:a.z+3,y:a.y+.9,v:a.v+36,vx:a.vx*.25,life:1.5,by:a.id});say(w,'fire',a)}
+   if(a.item===FIRE){w.shots.push({n:w.serial++,x:a.x,z:a.z+3,y:a.y+.9,v:a.v+44,vx:a.vx*.25,life:1.5,by:a.id});say(w,'fire',a)}
    if(a.item===MINE){w.mines.push({n:w.serial++,x:a.x,z:a.z-3.4,arm:.35,by:a.id});say(w,'drop',a)}
    if(a.item===SHIELD){a.shield=6;a.burn=0;say(w,'shield',a)}
-   if(a.item===NITRO){a.fuel=1;a.v=min(a.v+15,58);say(w,'nitro',a)}
+   if(a.item===NITRO){a.fuel=1;a.v=min(a.v+17,80);say(w,'nitro',a)}
    if(a.rounds<=0)a.item=0
   }
  }

@@ -152,18 +152,19 @@ earth.onBeforeCompile=s=>{
 // Painted, bare and rusted metal in one draw call. Paint, wear and baked shading travel per vertex.
 const lamps={value:0},sandTint={value:new T.Color(.46,.30,.19)}
 function carMaterial(){
- const m=new T.MeshStandardMaterial({roughness:1,metalness:1,envMapIntensity:1.75});m.userData.hurt={value:0};m.userData.cut={value:new T.Vector2(9,9)};m.userData.cab={value:1}
+ const m=new T.MeshStandardMaterial({roughness:1,metalness:1,envMapIntensity:1.75});m.userData.hurt={value:0};m.userData.cut={value:new T.Vector2(9,9)};m.userData.cab={value:1};m.userData.coat={value:new T.Color(1,0,0)}
  m.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{grunge:{value:kit.grunge},lamps,sandTint,hurt:m.userData.hurt,cut:m.userData.cut,cab:m.userData.cab})
+  Object.assign(s.uniforms,{grunge:{value:kit.grunge},lamps,sandTint,hurt:m.userData.hurt,cut:m.userData.cut,cab:m.userData.cab,coat:m.userData.coat})
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 tone,par;varying vec4 vTone,vPar;varying vec3 op,on;').replace('#include <begin_vertex>','#include <begin_vertex>\nvTone=tone;vPar=par;op=position;on=normal;')
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-  uniform sampler2D grunge;uniform float lamps,hurt,cab;uniform vec2 cut;uniform vec3 sandTint;varying vec4 vTone,vPar;varying vec3 op,on;float aoV,rustV,dustV;vec3 gr;`)
+  uniform sampler2D grunge;uniform float lamps,hurt,cab;uniform vec2 cut;uniform vec3 sandTint,coat;varying vec4 vTone,vPar;varying vec3 op,on;float aoV,rustV,dustV;vec3 gr;`)
   .replace('#include <map_fragment>',`
   if(op.z>cut.x||op.y>cut.y)discard;
   vec3 w=pow(abs(normalize(on)),vec3(4.));w/=w.x+w.y+w.z;vec3 q=op*.46;
   gr=texture2D(grunge,q.zy).rgb*w.x+texture2D(grunge,q.xz).rgb*w.y+texture2D(grunge,q.xy).rgb*w.z;
   aoV=vTone.a;float wear=vPar.z*(cut.x<8.?.45:1.);
   vec3 paint=pow(vTone.rgb,vec3(2.2));
+  if(cab<.5&&vTone.r>.3&&vTone.g<vTone.r*.38&&abs(vTone.g-vTone.b)<.14)paint=coat*(.35+vTone.r);
   float edge=clamp(length(fwidth(normalize(vNormal)))*1.6,0.,1.);
   rustV=smoothstep(.60,.80,gr.b*.40+(1.-aoV)*.42+gr.r*.20+edge*.16+hurt*.25)*wear*.88;
   float chip=smoothstep(.72,.80,gr.g)*wear*.55*(1.-rustV);
@@ -189,6 +190,7 @@ const lens=unitSphere,tailLamp=basic({color:0xff2438})
 const blob=basic({map:soot,color:0x1a0a05,transparent:true,opacity:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})
 const headGlow=basic({map:soot,color:0xff2a14,transparent:true,opacity:.22,blending:T.AdditiveBlending,depthWrite:false})
 const tailSpots=[[[.72,.93],[.5,.93]],[[.74,.93],[.6,.93],[.46,.93]],[[.8,1],[.62,1]],[[.78,.92],[.6,.92]],[[.7,.95]]]
+const paints=[[163,18,28],[217,150,15],[15,127,119],[31,63,158],[122,62,34]].map(c=>new T.Color().setRGB(...c.map(v=>v/255),T.SRGBColorSpace))
 function buggy(i){
  const root=group(),body=group(root),wheels=[],skin=carMaterial()
  const contact=mesh(root,panel,blob.clone(),0,.04,0,false);contact.rotation.x=-PI/2;contact.scale.set(3.7,5.3,1);contact.receiveShadow=false
@@ -197,7 +199,7 @@ function buggy(i){
   const w=group(root);w.position.set(s*1.21,.56,f*1.34);const t=mesh(w,kit.models[i?'wheelL':'wheel'],skin);if(s<0)t.rotation.y=PI;wheels.push(w)
  }
  for(const [x,y] of tailSpots[i])for(const s of [-1,1]){const g=mesh(body,panel,headGlow,s*x,y,2.36,false);g.scale.set(.34,.34,1);g.receiveShadow=false}
- return {root,body,wheels,contact,skin,shell,lean:0,dive:0,lv:0,dv:0,pv:0,pvx:0}
+ return {model:i,slot:-1,root,body,wheels,contact,skin,shell,lean:0,dive:0,lv:0,dv:0,pv:0,pvx:0}
 }
 const racers=[0,1,2,3,4].map(buggy)
 const dust=Array.from({length:180},()=>({position:V(),visible:false}))
@@ -487,7 +489,7 @@ function section(id){
    const size=k===5?.55+random()*.5:k>5?(k===6?5.2:2.9)*(.8+random()*.5):k>2?.9+random()*.9:1.5+random()*1.6,y=verge(s*d,z),x=road(z)+s*d,turn=random()*3,tone=[0xffffff,0xefe0c8,0xffe9c4][j%3]
    for(const a of [0,1.57])bush.add(cards[k],tone,x,y+size*.485,-z,size,size,1,new T.Quaternion().setFromAxisAngle(V(0,1,0),turn+a))
   }
-  for(let z of [...track.jumps.flatMap(l=>[l-41,l-22,l-1]),...[62,43,22,11].map(d=>finish-d),finish+22,finish+53]){
+  for(let z of [...track.jumps.flatMap(l=>[l-56,l-30,l-1]),...[62,43,22,11].map(d=>finish-d),finish+22,finish+53]){
    if(z<start||z>=start+64)continue
    let x=road(z)+s*9,y=hill(z)
    b.box(black,x,y+2,-z,.082,5,.082)
@@ -659,7 +661,7 @@ function douse(f){
 }
 function runDrops(dt){
  film=max(0,film-dt*1.65)
- const w=max(cam.aspect,1),h=max(1/cam.aspect,1),blow=clamp((me?.v||0)/38,0,1.3)
+ const w=max(cam.aspect,1),h=max(1/cam.aspect,1),blow=clamp((me?.v||0)/52,0,1.3)
  for(let i=drops.length;i--;){
   const d=drops[i];d.age+=dt
   if(d.age>d.life||abs(d.x)>w+.2||abs(d.y)>h+.2||d.r<.004){drops.splice(i,1);continue}
@@ -712,12 +714,27 @@ function furnish(w){
 const bubble=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{t:{value:0}},
  vertexShader:'varying vec3 n,e,q;void main(){q=position;n=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);e=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
  fragmentShader:'varying vec3 n,e,q;uniform float t;void main(){float f=pow(1.-abs(dot(n,e)),2.2);float w=.5+.5*sin(q.y*9.-t*7.);gl_FragColor=vec4(vec3(.25,.72,1.)*(f*.8+.04*w),1.);}'})
-const domes=racers.map(r=>{const m=mesh(r.root,new T.SphereGeometry(2.5,28,18),bubble,0,.95,0,false);m.scale.set(.86,.72,1.12);m.renderOrder=4;return m})
-const guns=racers.map(r=>{
+const dress=r=>{r.dome=(()=>{const m=mesh(r.root,new T.SphereGeometry(2.5,28,18),bubble,0,.95,0,false);m.scale.set(.86,.72,1.12);m.renderOrder=4;return m})()
+ r.gun=(()=>{
  const g=group(r.body),b=batch()
  b.box(black,0,2.02,.12,.9,.12,1);for(const s of [-1,1]){b.tube(iron,.13,[s*.27,2.2,.75],[s*.27,2.2,-1.05]);b.tube(0xc7601c,.17,[s*.27,2.2,-1.05],[s*.27,2.2,-1.3])}
  b.build(g);g.visible=false;return g
-})
+ })()
+ r.jets=[-1,1].map(side=>{
+  const flame=mesh(r.body,new T.ConeGeometry(.13,1.15,14,1,true),basic({color:blueFlame.clone(),transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false}),side*.47,.52,2.95,false)
+  flame.rotation.x=PI/2;flame.receiveShadow=false;return flame
+ })
+}
+const blueFlame=new T.Color(.9,2.2,4.6),popFlame=new T.Color(5.2,2.1,.5)
+racers.forEach(dress)
+// A car keeps its slot in the race; the body it wears is whichever the driver picked.
+let cast=''
+function assign(cars){
+ const key=cars.map(a=>a.i+':'+(a.car??a.i)).join();if(key===cast)return;cast=key
+ for(const r of racers){r.slot=-1;r.root.visible=false}
+ for(const a of cars){const m=a.car??a.i;let r=racers.find(r=>r.slot<0&&r.model===m);if(!r){r=buggy(m);dress(r);racers.push(r)}r.slot=a.i;r.pv=a.v;r.pvx=a.vx;if(r.tag)r.tag.visible=false}
+}
+const racerOf=a=>racers.find(r=>r.slot===a.i)
 const plates=new Map()
 function nameplate(r,a,show){
  if(!show){if(r.tag)r.tag.visible=false;return}
@@ -754,8 +771,8 @@ function battle(t,dt,w){
  flick+=dt;const tick=flick>.026;if(tick)flick=0
  bubble.uniforms.t.value=t
  for(const a of cars){
-  const r=racers[a.i],on=r.root.visible,x=road(a.z)+a.x
-  domes[a.i].visible=on&&a.shield>0&&(a.shield>1.2||t*9%1>.4);guns[a.i].visible=a.item===1
+  const r=racerOf(a),on=r.root.visible,x=road(a.z)+a.x
+  r.dome.visible=on&&a.shield>0&&(a.shield>1.2||t*9%1>.4);r.gun.visible=a.item===1
   nameplate(r,a,on&&a!==me&&!a.bot&&!!a.name&&a.id!=='a'&&a.id!=='b')
   if(!on||!tick)continue
   if(a.v>4&&!a.wreck)for(const s of [-1,1])for(const f of [1.34,-1.34]){
@@ -790,7 +807,7 @@ function battle(t,dt,w){
   if(e.k==='burst'||e.k==='burn'){explode(x,e.y,-e.z,false);jolt(mine?.6:.3)}
   if(e.k==='hit'){sparks(x,e.y,-e.z,14);jolt(mine?.7:.2)}
   if(e.k==='splash'){
-   const f=clamp(e.v/34,.3,1.2);for(const s of [-1,1])drench(x+s*1.2,e.y+.05,-e.z-1.3,s,e.v,mine?17:9);ripple(x,-e.z-1.3,1.3)
+   const f=clamp(e.v/46,.3,1.2);for(const s of [-1,1])drench(x+s*1.2,e.y+.05,-e.z-1.3,s,e.v,mine?17:9);ripple(x,-e.z-1.3,1.3)
    if(mine&&e.v>10){douse((view?1.25:.95)*f);wipe=3.2;jolt(.3*f)}
    else if(!mine&&e.z-z>-2&&e.z-z<11&&abs(e.x-me.x)<5){douse(.34*f);wipe=max(wipe,1.6)}
   }
@@ -848,11 +865,11 @@ const cabin=(()=>{
  const back=new T.WebGLRenderTarget(384,96,{type:T.HalfFloatType}),rear=new T.PerspectiveCamera(17,4,.3,190),glassy=mesh(g,panel,inside(basic({map:back.texture,fog:false})),0,1.511,-.066,false)
  back.texture.wrapS=T.RepeatWrapping;back.texture.repeat.x=-1;glassy.rotation.x=.10;glassy.scale.set(.283,.066,1)
  const still=tex(8,64,(c,w,h)=>{const q=c.createLinearGradient(0,0,0,h);q.addColorStop(0,'#8fb0cf');q.addColorStop(.45,'#e6cdb0');q.addColorStop(.5,'#b57a4e');q.addColorStop(1,'#8a5230');c.fillStyle=q;c.fillRect(0,0,w,h)})
- return {still,g,rim,column,wipers,ink,face,back,rear,glassy,skin,last:0,tick:0}
+ return {coat:skin.userData.coat.value,still,g,rim,column,wipers,ink,face,back,rear,glassy,skin,last:0,tick:0}
 })()
 function gauges(a,t){
  if(t-cabin.last<.07&&t>cabin.last)return
- cabin.last=t;const c=cabin.ink,gear=min(6,1+Math.floor(a.v/8.2)),rev=clamp((a.v-(gear-1)*8.2)/8.2*.72+.24+(a.power?.12:0),0,1),bars=16
+ cabin.last=t;const c=cabin.ink,gear=(a.gear||0)+1,rev=clamp(a.rpm||0,0,1),bars=16
  c.fillStyle='#0a0c0f';c.fillRect(0,0,512,216)
  for(let i=0;i<bars;i++){c.fillStyle=i/bars<rev?(i<8?'#48e08a':i<12?'#ffc23d':'#ff4433'):'#20262c';c.fillRect(18+i*30,14,23,22)}
  c.textAlign='center';c.textBaseline='alphabetic';c.fillStyle='#fff';c.font='800 118px -apple-system,Arial';c.fillText(a.v<1?'N':gear,256,150)
@@ -861,17 +878,9 @@ function gauges(a,t){
  c.fillStyle='#20262c';c.fillRect(350,160,132,20);c.fillStyle=a.health<.4?'#ff4433':'#48e08a';c.fillRect(350,160,132*a.health,20)
  c.fillStyle='#8c97a3';c.fillText(track.name.toUpperCase(),256,196);cabin.face.needsUpdate=true
 }
-const exhaust=[]
-for(const racer of racers){
- const jets=[]
- for(const side of [-1,1]){
-  const flame=mesh(racer.body,new T.ConeGeometry(.13,1.15,14,1,true),basic({color:new T.Color(.9,2.2,4.6),transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false}),side*.47,.52,2.95,false)
-  flame.rotation.x=PI/2;flame.receiveShadow=false;jets.push(flame)
- }
- exhaust.push(jets)
-}
-let world=null
+let world=null,surge=0,lastV=0
 export function resetView(){
+ surge=0
  fire.clear();soots.clear();mist.clear();drops.length=0;film=wipe=0;leaves.forEach(l=>l.p.z=1e6);spray.clear();drip.clear();rings.forEach(g=>g.z=-1);shake=0;stream(0,true);shots.forEach(m=>m.visible=false);mines.forEach(m=>m.visible=false)
  headY=camX=camY=camHeading=null;nod=camYaw=camRoll=blur=redness=0
  dust.forEach(p=>p.visible=false)
@@ -881,7 +890,7 @@ const follow=(from,to,k,dt)=>from==null?to:from+(to-from)*(1-exp(-k*dt))
 export function draw(t,dt,states,id,menu=false,w=null){
  cars=states;me=cars.find(a=>a.id===id)||cars[0]
  if(!me)return
- const z=me.z,heading=angle(z),cx=road(z)+me.x,step=max(dt,.008)
+ assign(cars);const z=me.z,heading=angle(z),cx=road(z)+me.x,step=max(dt,.008)
  stream(z)
  for(const c of chunks.values()){
   c.p.visible=c.start>=z-(view===3?140:76)&&c.start<z+Q.far-10
@@ -891,7 +900,7 @@ export function draw(t,dt,states,id,menu=false,w=null){
  }
  racers.forEach(r=>r.root.visible=false)
  for(let a of cars){
-  const r=racers[a.i],{root,body,wheels}=r,d=a.z,rise=max(0,a.y-ground(a.x,d))
+  const r=racerOf(a),{root,body,wheels}=r,d=a.z,rise=max(0,a.y-ground(a.x,d))
   root.visible=d>z-(view===3?70:6.5)&&d<z+160
   // Weight shift: the shell rolls away from corners, squats on power and dives on impact.
   const side=clamp((a.vx-r.pvx)/step,-40,40),push=clamp((a.v-r.pv)/step,-40,30);r.pvx=a.vx;r.pv=a.v
@@ -911,17 +920,19 @@ export function draw(t,dt,states,id,menu=false,w=null){
   })
   r.contact.position.y=.05-rise;r.contact.material.opacity=.8/(1+rise*1.4)
   r.skin.userData.hurt.value=follow(r.skin.userData.hurt.value,a.wreck?1:(1-a.health)*.6,6,step)
-  for(let jet of exhaust[a.i]){jet.visible=!!a.power;jet.scale.set(1,.75+.4*Math.random(),1)}
+  const bang=a.shift>.04&&a.change>0&&a.v>20&&!a.power;for(let jet of r.jets){jet.visible=!!a.power||bang&&Math.random()>.3;jet.material.color.copy(bang?popFlame:blueFlame);const n=bang?.4+.5*Math.random():1;jet.scale.set(n+.1,(.75+.4*Math.random())*n,n+.1)}
  }
  for(let m of windmills)m.rotation.z=t*.59
  for(let {beam,sign} of beams)beam.rotation.z=sign*sin(t*1.5)*.21
  if(w!==world){world=w;if(w)furnish(w);props.visible=!!w}
  cars.forEach((a,i)=>pushers[i]?.set(road(a.z)+a.x,-a.z,a.y-ground(a.x,a.z)<.6?1:0));for(let i=cars.length;i<5;i++)pushers[i].z=0
  flutter(t);battle(t,dt,w);effects(dt)
- const portrait=cam.aspect<1,quick=clamp(me.v/44,0,1.15)
+ const portrait=cam.aspect<1,quick=clamp(me.v/60,0,1.2)
  camX=follow(camX,me.x,7,dt);camY=follow(camY,me.y,me.grounded===false?5:11,dt);camHeading=follow(camHeading,heading,7,dt)
  camYaw=follow(camYaw,clamp(me.wreck||me.spin?0:me.yaw,-.4,.4)*.5,3.5,dt);camRoll=follow(camRoll,-me.vx*.0040-me.turn*.006,5,dt)
- const slope=clamp((hill(z+9)-hill(z-9))/18,-.12,.16),dist=(portrait?8.6:7.2)+quick*.9+(me.power?.7:0),lift=(portrait?4.5:3.05)-.25*quick+.12*me.land
+  // The car pulls away from the camera under power and falls back into it on a gear change.
+ surge=follow(surge,menu?0:clamp((me.v-lastV)/step*.075,-.7,1.1)+(me.power?.55:0),3.6,dt);lastV=me.v
+ const slope=clamp((hill(z+9)-hill(z-9))/18,-.12,.16),dist=(portrait?8.4:6.9)+quick*1.1+surge,lift=(portrait?4.5:3.05)-.25*quick+.12*me.land
  const h=camHeading+camYaw,bx=sin(h),bz=cos(h),x0=road(z)+camX*.93+me.x*.07
  const high=max(hill(z-dist)+1.15,camY+lift-slope*dist*.9)
  cam.position.set(x0-bx*dist-me.turn*.35,high,-z+bz*dist)
@@ -929,12 +940,12 @@ export function draw(t,dt,states,id,menu=false,w=null){
  cam.lookAt(cx+bx*far,camY+(portrait?-.9:.75)+far*slope*.75,-z-bz*far)
  cam.rotateZ(camRoll)
  // The other views ride on the car itself, with the head absorbing part of every bump.
- const own=racers[me.i],seat=!menu&&view&&!me.wreck?view:0
+ const own=racerOf(me),seat=!menu&&view&&!me.wreck?view:0
  own.skin.userData.cut.value.set(seat===1?-.5:seat===3?-.70:9,seat===1?1.33:seat===3?1.30:9)
- own.fixed??=own.body.children.filter(o=>o!==guns[me.i]&&!exhaust[me.i].includes(o)&&o!==cabin.g)
+ own.fixed??=own.body.children.filter(o=>o!==own.gun&&!own.jets.includes(o)&&o!==cabin.g)
  for(const o of own.fixed)o.visible=!seat||o===own.shell&&seat!==2
- if(seat){guns[me.i].visible=false;for(const o of exhaust[me.i])o.visible=false}
-own.root.visible&&=seat!==2;if(seat)domes[me.i].visible=false
+ if(seat){own.gun.visible=false;for(const o of own.jets)o.visible=false}
+own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
  cabin.g.visible=seat===3
  if(seat){
   const e=own.root,look3=seat===3?V(portrait?-.32:-.36,portrait?1.475:1.455,portrait?.36:.45):seat===1?V(0,1.47,-.28):V(0,.80,-2.35)
@@ -942,7 +953,7 @@ own.root.visible&&=seat!==2;if(seat)domes[me.i].visible=false
   e.updateMatrixWorld();cam.position.copy(look3).applyMatrix4(e.matrixWorld);cam.position.y+=(headY-me.y)*.5
   const g=clamp(own.lean,-.17,.17);cam.rotation.order='YXZ';cam.rotation.set(nod-(seat===3?.075:seat===1?.085:.03)-(portrait?seat===3?.06:.05:0),e.rotation.y-me.turn*(seat===3?.10:.05),seat===3?(me.roll+g)*.82:(me.roll+g*.5)*.45)
   if(seat===3){
-   if(cabin.g.parent!==own.body)own.body.add(cabin.g)
+   if(cabin.g.parent!==own.body){own.body.add(cabin.g);cabin.coat.copy(paints[own.model])}
    hands=follow(hands,me.turn*1.35+(me.drift?-me.turn*2.1:0)+(me.grounded===false?0:.018*sin(t*23)*quick),11,dt);cabin.rim.rotation.z=-hands
    if(wipe>0||cabin.sweep>0){cabin.sweep=(cabin.sweep||0)+dt*4.6;if(cabin.sweep>PI*2){cabin.sweep=wipe>0?cabin.sweep-PI*2:0}wipe-=dt}
    const arc=1.42-1.25*(1-cos(cabin.sweep||0));cabin.wipers.forEach(a=>{a.rotation.order='XYZ';a.rotation.z=arc>0?-1.42+(1.42-arc)*1.06:-1.42+(1.42-arc)*1.06})
@@ -953,8 +964,8 @@ own.root.visible&&=seat!==2;if(seat)domes[me.i].visible=false
  }
  if(seat===3){const map=Q.rear?cabin.back.texture:cabin.still;if(cabin.glassy.material.map!==map){cabin.glassy.material.map=map;cabin.glassy.material.needsUpdate=true}}
  cam.near=seat===3?.05:.2
- camFov=follow(camFov,(seat?seat===3?(portrait?64:62):portrait?72:60:portrait?63:52)+quick*(seat===3?4:8)+(me.power?seat===3?5:9:0),me.power?7:4,dt)
- blur=follow(blur,menu?0:clamp((me.v-24)/30,0,1)*.55+(me.power?.5:0),5,dt)
+ camFov=follow(camFov,(seat?seat===3?(portrait?64:62):portrait?72:60:portrait?63:52)+quick*(seat===3?5:12)+(me.power?seat===3?6:10:0),me.power?7:4,dt)
+ blur=follow(blur,menu?0:clamp((me.v-30)/36,0,1)*.62+(me.power?.5:0),5,dt)
  redness=follow(redness,menu?0:me.burn>0||me.health<.3?1:0,6,dt)
  if(menu){
   const a=.55+sin(t*.16)*.22
@@ -1015,7 +1026,7 @@ function present(t,dt){
  }}
  count++
  if(cabin.g.visible&&Q.rear&&count%3===0){
-  const r=racers[me.i];cabin.g.visible=false;r.root.visible=false;const auto0=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false
+  const r=racerOf(me);cabin.g.visible=false;r.root.visible=false;const auto0=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false
   cabin.rear.position.set(road(me.z)+me.x,me.y+1.75,-me.z+1.2);cabin.rear.rotation.set(0,-angle(me.z)+PI-me.yaw*.6,0,'YXZ');sky.position.copy(cabin.rear.position);cabin.rear.updateMatrixWorld()
   renderer.setRenderTarget(cabin.back);renderer.render(scene,cabin.rear);renderer.shadowMap.autoUpdate=auto0;cabin.g.visible=r.root.visible=true;sky.position.copy(cam.position)
  }

@@ -17,7 +17,12 @@
 <div class="row pair"><button id="friends">Friends</button><button id="garage">Garage</button></div>
 </div>
 </section>
-<section class="card" id="tune" hidden><h2>Tune your car</h2>
+<section id="cars" hidden><div class="actions">
+<div class="pick"><button aria-label="Previous car">‹</button><div><b id="carname"></b><small id="carnote"></small></div><button aria-label="Next car">›</button></div>
+<div id="bars"></div>
+<div class="row pair"><button id="totune">Tune</button><button class="gold" id="drivecar">Done</button></div>
+</div></section>
+<section class="card" id="tune" hidden><h2>Tune</h2>
 <p id="points"></p><div id="tuners"></div><button class="gold" id="save">Save setup <span>✓</span></button></section>
 <section class="card" id="prefs" hidden><h2>Settings</h2>
 <div class="pref"><span>Graphics</span><small id="qnote"></small></div><div class="seg" id="quality"></div>
@@ -44,7 +49,7 @@
 <div id="position"><b></b><span></span><div id="health"><div></div></div></div>
 <div id="count"></div><div id="tip"></div><div id="keys"></div>
 <div id="pad" aria-label="Steer: slide left or right"><svg viewBox="0 0 24 24"><path d="M15.500 4 7.500 12l8 8"/></svg><u></u><svg viewBox="0 0 24 24"><path d="m8.500 4 8 8-8 8"/></svg></div>
-<div id="speed"><b></b><small>km/h</small></div>
+<div id="speed"><b></b><small>km/h</small><em id="gear"></em><u id="revs"><u></u></u></div>
 <div id="acts">
 <button id="fire" data-input="fire" hidden><svg viewBox="0 0 24 24"><path fill-rule="evenodd"/></svg><b id="rounds"></b></button>
 <button data-input="brake" aria-label="Drift"><svg viewBox="0 0 24 24"><path d="M5 22c0-6 9-5 9-11 0-4-4-4-4-9h3c0 4 4 5 4 9 0 7-9 6-9 11ZM12 22c0-4 7-5 7-11 0-3-2-4-2-9h3c0 4 2 5 2 9 0 7-7 7-7 11Z"/></svg></button>
@@ -52,6 +57,6 @@
 </div>
 </div>
 <div id="toast" hidden role=status></div><div id="boot"><b>RED<span>LINE</span></b><u><i></i></u></div>
-<link rel=modulepreload href="./three.js"><link rel=modulepreload href="./scene.js"><link rel=modulepreload href="./physics.mjs"><link rel=modulepreload href="./assets.js"><link rel=modulepreload href="./meshopt.js"><link rel=modulepreload href="./icons.js"><link rel=modulepreload href="./audio.js"><link rel=modulepreload href="./rooms.js"><script type=module src="./drive.js"></script>
+<link rel=modulepreload href="./three.js"><link rel=modulepreload href="./scene.js"><link rel=modulepreload href="./physics.mjs"><link rel=modulepreload href="./assets.js"><link rel=modulepreload href="./meshopt.js"><link rel=modulepreload href="./icons.js"><link rel=modulepreload href="./audio.js"><link rel=modulepreload href="./engine.js"><link rel=modulepreload href="./impulse.js"><link rel=modulepreload href="./rooms.js"><script type=module src="./drive.js"></script>
 <script>window.addEventListener('error',e=>{if(!document.querySelector('#boot').hidden)document.querySelector('#boot').textContent='Cannot load the race. Check your connection and refresh.'},true)</script>
 </body></html>

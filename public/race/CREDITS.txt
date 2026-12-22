@@ -3,3 +3,4 @@ Redline art sources
 Rock, cliffs, boulders, sand, plants, barrel and metal textures: Poly Haven (polyhaven.com), CC0.
 Base car bodies: Zuujis free game assets, CC0, rebuilt here as war buggies with new engines, cages, wheels and armour.
 Mesh compression: meshoptimizer by Arseny Kapoulkine, MIT.
+Exhaust impulse responses: engine-sim by Ange Yaghi (AngeTheGreat), MIT. See ENGINE-SIM-LICENSE.txt.
