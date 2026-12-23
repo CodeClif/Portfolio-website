@@ -1,0 +1,19 @@
+{
+  "name": "clifcode-publisher",
+  "private": true,
+  "type": "module",
+  "description": "Signs, sends and archives. Its packages are locked because it runs next to the site's secret key.",
+  "scripts": {
+    "status": "node ipns.mjs status",
+    "keygen": "node ipns.mjs keygen",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@ipld/car": "6.2.1",
+    "@libp2p/crypto": "5.2.2",
+    "blockstore-core": "7.0.1",
+    "ipfs-unixfs-importer": "17.1.2",
+    "ipns": "10.1.6",
+    "multiformats": "14.0.8"
+  }
+}

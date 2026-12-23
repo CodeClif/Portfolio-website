@@ -1,6 +1,6 @@
 // Packs the built site into one portable .car file and prints its IPFS address.
 //
-//   node scripts/archive.mjs dist site.car [expected-cid]
+//   node archive.mjs dist site.car [expected-cid]
 //
 // Uses the same settings Pinata documents (CIDv1, raw leaves, 256 KiB chunks, 174 links), so the
 // file should carry exactly the address the site was published under. Whoever holds it can put the
@@ -15,7 +15,7 @@ import { balanced } from 'ipfs-unixfs-importer/layout';
 
 const [dir, output, expected] = process.argv.slice(2);
 if (!dir || !output) {
-  console.error('Usage: node scripts/archive.mjs <folder> <output.car> [expected-cid]');
+  console.error('Usage: node archive.mjs <folder> <output.car> [expected-cid]');
   process.exit(1);
 }
 

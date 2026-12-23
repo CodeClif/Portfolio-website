@@ -4,8 +4,8 @@ name: Refresh IPNS record
 # This only passes on the record that already exists. The key is used only if that record is
 # getting old or the router turns it down.
 #
-# GitHub switches this schedule off after 60 days without activity in the repo. That is on purpose
-# and not worked around here: the keeper in afterlife/keeper is the second, independent sender.
+# GitHub switches this schedule off after 60 days without activity in the repo. That is not worked
+# around here; see afterlife/RECOVERY.md.
 on:
   schedule:
     - cron: '17 6 * * *'
@@ -15,54 +15,35 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipns
+  group: ipns-refresh
   cancel-in-progress: false
 
 jobs:
-  refresh-ipns:
+  address:
     runs-on: ubuntu-latest
-    env:
-      IPNS_NAME: k51qzi5uqu5dimnnsv1csg1hc9ivjmsxpd47fu5l86lbrmpp90k4ua67o48wt9
-      RECORD_FILE: /tmp/clifcode.ipns-record
+    permissions:
+      contents: write # to save the signed record on the ipns-record branch
+    # Shared with ipfs.yml, so a deploy and a refresh take turns.
+    concurrency:
+      group: ipns-record
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
           node-version: 'lts/*'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install the publisher
+        run: npm ci --ignore-scripts --prefix afterlife/publisher
 
       - name: Send the record out again
         env:
+          IPNS_NAME: k51qzi5uqu5dimnnsv1csg1hc9ivjmsxpd47fu5l86lbrmpp90k4ua67o48wt9
           W3NAME_KEY: ${{ secrets.W3NAME_KEY }}
-        run: node scripts/ipns.mjs refresh
-
-      - name: Hand the record to the next job
-        uses: actions/upload-artifact@v7
-        with:
-          name: record
-          path: ${{ env.RECORD_FILE }}
-          retention-days: 1
-
-  # May write to the repo, so it installs no packages and sees no secrets.
-  save-record:
-    needs: refresh-ipns
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Collect the record
-        uses: actions/download-artifact@v8
-        with:
-          name: record
-          path: /tmp/record
-
-      - name: Save the signed record
-        run: bash scripts/save-record.sh /tmp/record/clifcode.ipns-record
+          PUSH_TOKEN: ${{ github.token }}
+        run: bash afterlife/publisher/address.sh refresh

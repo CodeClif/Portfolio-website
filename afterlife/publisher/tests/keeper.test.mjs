@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { keep } from '../afterlife/keeper/worker.mjs';
+import { keep } from '../../keeper/worker.mjs';
 
 const text = (value) => new TextDecoder().decode(value);
 const bytes = (value) => new TextEncoder().encode(value).buffer;

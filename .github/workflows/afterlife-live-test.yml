@@ -1,0 +1,49 @@
+name: AFTERLIFE live network test
+
+# Tries the publisher and the backups on the real IPFS network with a throwaway name. It never sees
+# the site's key and never touches clifcode.eth.
+on:
+  workflow_dispatch:
+  push:
+    branches: [afterlife/ipns-resilience]
+
+permissions:
+  contents: read
+
+env:
+  PRODUCTION_CID: bafybeie66vzqm2l4gunnra3uhpq24jgkx5mspqkpt6nrewtzabn2b4shai
+
+jobs:
+  address:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+      - run: npm ci --ignore-scripts --prefix afterlife/publisher
+      - run: npm --prefix afterlife/publisher test
+      - run: bash afterlife/publisher/tests/get-kubo.sh
+      - run: bash afterlife/publisher/tests/live-address.sh
+
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+      - run: npm ci --ignore-scripts --prefix afterlife/publisher
+      - run: bash afterlife/publisher/tests/get-kubo.sh
+      - run: bash afterlife/publisher/tests/live-backup.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: production
+          path: /tmp/production
+          retention-days: 7
