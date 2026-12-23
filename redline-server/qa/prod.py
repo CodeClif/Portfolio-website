@@ -35,6 +35,8 @@ with sync_playwright() as p:
         # and the next visit with no network at all
         if name=='normal network':g.wait_for_timeout(2500);c.set_offline(True);g=go(c,O+'/race/');r=state_of(g);check('Opens with no network on the next visit',r[0],r);c.set_offline(False)
         c.close()
+    # rolling back: release first, then the old site again
+    state.update(dir=NEW,slow={});c=b.new_context(viewport={'width':390,'height':743},has_touch=True);g=go(c,O+'/');g.wait_for_timeout(2500);g=go(c,O+'/race/');state_of(g);g.evaluate("localStorage.setItem('redline.kit','[1,3,1]')");g.wait_for_timeout(1500);state.update(dir=OLD);del errs[:];g=go(c,O+'/race/');r=state_of(g);check('Rolling back: returning visitor gets a working old game, setup kept',r[0] and r[2]=='old' and not errs and g.evaluate("localStorage.getItem('redline.kit')")=='[1,3,1]',(r,errs[:1]));c.close()
     # release to a later release where two files changed together
     import shutil,subprocess,os,tempfile,re
     NEXT=tempfile.mkdtemp()+'/n';shutil.copytree(NEW,NEXT);q=NEXT+'/race/'
