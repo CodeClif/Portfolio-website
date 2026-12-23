@@ -1354,6 +1354,8 @@ export function setQuality(name,heard){if(heard)told=heard;auto=!levels[name];ap
 export const quality=()=>level
 addEventListener('resize',()=>{pace.reset();resize()})
 setTrack(0)
+// Light baked from the sky lives only in graphics memory. Bake it again if the phone took that away.
+canvas.addEventListener('webglcontextrestored',()=>{const n=scenic;skies.length=0;scenic=-1;setTrack(n);resize()})
 
 // Draw every effect once behind the loading screen. Phones build each one on first use, and that
 // used to land as a freeze on the first explosion.
