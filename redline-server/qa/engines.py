@@ -21,7 +21,9 @@ try:
         if b[0] or 'Cannot' in b[1] or 'WebGL' in b[1]:break
     check(kind+' loads the game and draws the menu',b[0],b[1] if not b[0] else f'{time.time()-t:.0f} s');d.save_screenshot(f'/tmp/{kind}1.png')
     if b[0]:
-        d.execute_script("window.errs=[];addEventListener('error',e=>errs.push(e.message));document.querySelector('#solo').click()");time.sleep(25);d.save_screenshot(f'/tmp/{kind}2.png')
+        d.execute_script("window.errs=[];addEventListener('error',e=>errs.push(e.message));document.querySelector('#solo').click()");t=time.time()
+        while time.time()-t<150 and int(d.execute_script("return document.querySelector('#speed b').textContent||0"))<60:time.sleep(2)
+        d.save_screenshot(f'/tmp/{kind}2.png')
         r=d.execute_script("return [document.body.dataset.screen,document.querySelector('#speed b').textContent,document.querySelector('#gear').textContent,errs]");check(kind+' races',r[0]=='race' and int(r[1])>30 and not r[3],r)
         f=d.execute_async_script("const cb=arguments[arguments.length-1];import('./'+(performance.getEntriesByType('resource').some(e=>e.name.includes('physics.js'))?'physics.js':'physics.mjs')).then(P=>cb(P.fingerprint()),e=>cb(String(e)))");print('physics code in',kind,f)
         gl=d.execute_script("const g=document.createElement('canvas').getContext('webgl2');return [g.getParameter(g.VERSION),g.getParameter(g.MAX_TEXTURE_SIZE),!!window.RTCPeerConnection,HTMLScriptElement.supports?.('importmap')]");print(gl)
