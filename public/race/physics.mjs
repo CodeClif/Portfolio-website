@@ -238,7 +238,7 @@ function tumble(w,a,dt){
 // Every hit goes through here: shield first, then health, then a wreck.
 function hurt(w,a,amount,by){
  if(a.ghost>0||a.wreck>0||a.done)return false
- if(!a.bot&&w.bots?.has(by))amount*=.55
+ if(!a.bot&&w?.bots?.has(by))amount*=.55
  if(a.burn>.6)amount*=.6
  amount/=garage[a.car].tough
  if(a.shield>0){a.shield=max(0,a.shield-2.2);say(w,'block',a);return false}
