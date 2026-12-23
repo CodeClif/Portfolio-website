@@ -9,21 +9,25 @@
     "preview": "astro preview",
     "generate:og": "node scripts/generate-og.mjs",
     "ipns:keygen": "node scripts/ipns.mjs keygen",
+    "ipns:status": "node scripts/ipns.mjs status",
     "generate:go": "node scripts/build-go-race.mjs",
     "test:backend": "cd experiments/go-backend-lab && go test -race ./...",
     "test:game-social": "node scripts/check-game-social.mjs",
     "test:world": "node scripts/check-world-startup.mjs",
     "test:waiting-room": "node --test tests/waiting-room.test.mjs",
     "test:colour-press": "node --test tests/colour-press.test.mjs",
-    "test:inkfall": "node --test tests/inkfall.test.mjs"
+    "test:inkfall": "node --test tests/inkfall.test.mjs",
+    "test:ipns": "node --test tests/ipns.test.mjs tests/keeper.test.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^8.0.2",
     "@fontsource-variable/space-grotesk": "5.3.1",
     "@ggds/css": "0.6.0",
+    "@libp2p/crypto": "5.2.2",
     "astro": "^7.3.5",
+    "ipns": "10.1.6",
+    "multiformats": "13.4.2",
     "sharp": "^0.35.5",
-    "three": "0.186.1",
-    "w3name": "^1.1.3"
+    "three": "0.186.1"
   }
 }

@@ -20,6 +20,8 @@ jobs:
     env:
       # Only a true/false flag, so the key itself is never exposed to other steps.
       HAS_W3NAME_KEY: ${{ secrets.W3NAME_KEY != '' }}
+      IPNS_NAME: k51qzi5uqu5dimnnsv1csg1hc9ivjmsxpd47fu5l86lbrmpp90k4ua67o48wt9
+      RECORD_FILE: /tmp/clifcode.ipns-record
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -43,7 +45,7 @@ jobs:
         env:
           PINATA_JWT: ${{ secrets.PINATA_JWT }}
         run: |
-          npm install --no-save pinata multiformats
+          npm install --no-save pinata @ipld/car@6.2.1 blockstore-core@7.0.1 ipfs-unixfs-importer@17.1.2
           node <<'NODE' > /tmp/pinata-result.txt
           const fs = require('fs');
           const path = require('path');
@@ -110,6 +112,24 @@ jobs:
           W3NAME_KEY: ${{ secrets.W3NAME_KEY }}
         run: node scripts/ipns.mjs publish "${{ steps.pinata.outputs.cid_v1 }}"
 
+      # From here on the new build is live. Losing a spare copy is a warning, not a failed deploy.
+      - name: Pack the built site into one portable file
+        continue-on-error: true
+        env:
+          CID: ${{ steps.pinata.outputs.cid_v1 }}
+        run: |
+          mkdir -p /tmp/keep
+          cp "$RECORD_FILE" /tmp/keep/ || true
+          node scripts/archive.mjs dist "/tmp/keep/$(date -u +%Y%m%d-%H%M%S)-${CID}.car" "$CID"
+
+      - name: Hand the copies to the next job
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: keep
+          path: /tmp/keep
+          retention-days: 1
+
       # Pinata's free plan allows 500 files and one build (with the 3D world) is over 200, so only
       # the newest is kept. That leaves room to upload the next one beside it. Runs only after the
       # IPNS name points at the new build.
@@ -139,3 +159,37 @@ jobs:
       - name: IPNS not configured
         if: env.HAS_W3NAME_KEY != 'true'
         run: echo "::notice::W3NAME_KEY secret not set; skipped IPNS publish. Update the ENS content hash manually with the ENS_CONTENT value above."
+
+  # Separate from the build on purpose: this job may write to the repo, so it installs no packages
+  # and sees no secrets.
+  keep-copies:
+    needs: build-ipfs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Collect the copies
+        uses: actions/download-artifact@v8
+        with:
+          name: keep
+          path: /tmp/keep
+
+      - name: Save the signed record
+        run: |
+          if [ -f /tmp/keep/clifcode.ipns-record ]; then
+            bash scripts/save-record.sh /tmp/keep/clifcode.ipns-record
+          fi
+
+      - name: Save the site archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view site-archive >/dev/null 2>&1 || gh release create site-archive --latest=false \
+            --title 'Site archive' --notes 'The last five published builds, each as one portable file. See afterlife/RECOVERY.md.'
+          gh release upload site-archive /tmp/keep/*.car
+          # Keep the newest five that this workflow made.
+          gh release view site-archive --json assets --jq '.assets[].name' | { grep -E '^[0-9]{8}-[0-9]{6}-baf[a-z0-9]+\.car$' || true; } | sort -r | tail -n +6 |
+            while read -r old; do gh release delete-asset site-archive "$old" --yes; done

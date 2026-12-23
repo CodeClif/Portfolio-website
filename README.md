@@ -42,15 +42,15 @@ npm run build
 Every push to `main` deploys two copies of the site:
 
 - **GitHub Pages** (`.github/workflows/pages.yml`), fully automatic.
-- **IPFS/ENS** (`.github/workflows/ipfs.yml`): builds with `DEPLOY_TARGET=ipfs`, pins the output to Pinata, then points the site's IPNS name at the new build using w3name and announces the signed record to the IPFS network through `delegated-ipfs.dev`, which is where gateways like eth.limo look it up.
+- **IPFS/ENS** (`.github/workflows/ipfs.yml`): builds with `DEPLOY_TARGET=ipfs`, pins the output to Pinata, then signs a new address record locally and sends it to the IPFS network through `delegated-ipfs.dev`, where gateways like eth.limo look it up. w3name gets a spare copy, but nothing depends on it.
 
-`clifcode.eth`'s ENS content hash is set once to `ipns://<name>`, so new deploys don't need an ENS transaction. `.github/workflows/ipns-refresh.yml` re-signs the IPNS record daily so it doesn't expire from the IPFS network.
+`clifcode.eth`'s ENS content hash is set once to `ipns://<name>`, so new deploys don't need an ENS transaction. `.github/workflows/ipns-refresh.yml` sends the record out again daily, because the network forgets it after about 48 hours. `npm run ipns:status` shows who holds what (set `IPNS_NAME`). See `afterlife/RECOVERY.md` for what happens if the maker or a service disappears.
 
 One-time IPNS setup:
 
 1. `npm install && npm run ipns:keygen` prints the public IPNS name and a secret key.
 2. Add the key as the `W3NAME_KEY` Actions secret in the GitHub repo settings. Never commit it.
-3. Run "Build and pin IPFS site" from the Actions tab to publish the name for the first time.
+3. Put the new public name in `IPNS_NAME` in both workflows, and in `afterlife/keeper/worker.mjs`. For the very first publish only, add `ALLOW_FIRST: 'true'` to the "Point IPNS name at new build" step, then run "Build and pin IPFS site" from the Actions tab.
 4. In the ENS app, set `clifcode.eth`'s content hash to the `ENS_CONTENT=ipns://…` value from that run's log.
 
 Without `W3NAME_KEY` the IPNS steps are skipped and the log prints an `ipfs://` content hash for a manual ENS update instead.
