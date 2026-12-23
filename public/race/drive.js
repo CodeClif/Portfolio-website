@@ -134,8 +134,8 @@ function home(){hangup();show('home')}
 $('#leave').onclick=home
 document.querySelectorAll('.back').forEach(el=>el.onclick=home)
 $('#friends').onclick=()=>{status("Host stays online. Direct connections may reveal your IP to other drivers.");show('multi')}
-// A frame from a host is only used when every number in it is a number.
-const num=Number.isFinite,sane=m=>num(m.t)&&['cars','shots','mines','winds','used','gone'].every(k=>Array.isArray(m[k])&&m[k].length<300&&m[k].flat().every(num))&&Array.isArray(m.events)&&m.events.length<400&&m.events.every(e=>typeof e?.k==='string'&&num(e.x)&&num(e.y)&&num(e.z))
+// A frame from a host is only used when every number in it is a sensible number.
+const num=v=>Number.isFinite(v)&&Math.abs(v)<1e5,sane=m=>num(m.t)&&['cars','shots','mines','winds','used','gone'].every(k=>Array.isArray(m[k])&&m[k].length<300&&m[k].flat().every(num))&&Array.isArray(m.events)&&m.events.length<400&&m.events.every(e=>typeof e?.k==='string'&&num(e.x)&&num(e.y)&&num(e.z))
 function events(m){
  if(m.type==='error'){hangup();show('multi');status(m.message);return}
  if(m.type==='notice')toast(m.message)
