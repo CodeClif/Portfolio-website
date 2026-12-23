@@ -187,7 +187,7 @@ function speakers(){
  const on=live.length>0||$('#mic').classList.contains('on');if(on!==ducked){ducked=on;sound.talking(on)}
 }
 // Camera and graphics choices are remembered on this device.
-let cameraView=0,wanted=read('graphics')||'auto'
+let cameraView=0,wanted=['low','medium','high','ultra'].find(k=>k===read('graphics'))||'auto'
 function turnCamera(d,to){cameraView=setView(to??cameraView+d);store('camera',cameraView);document.body.dataset.view=cameraView;if(screen==='race')toast(views[cameraView]);segments()}
 $('#view').onclick=()=>turnCamera(1)
 const mb=n=>(n/1048576).toFixed(n<1048576?1:0)+' MB'
