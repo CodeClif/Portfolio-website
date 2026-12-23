@@ -342,13 +342,14 @@ function play(dt,now){
  $('#acts').style.setProperty('--fuel',mine.fuel*100+'%')
 }
 function frame(now){
- if(screen==='race'&&paced()&&now-last<29)return requestAnimationFrame(frame)
+ // Asked for first: if one frame goes wrong, the next one still comes.
+ requestAnimationFrame(frame)
+ if(screen==='race'&&paced()&&now-last<29)return
  let dt=Math.min(.22,(now-last)*.001);last=now
  // The gaps between frames that drew nothing show how fast this screen can go at all.
  if(idle)rest(dt);idle=screen!=='race'&&screen!=='paused'
  if(screen==='race'){const a=performance.now();play(dt,now);panel?.frame(dt,performance.now()-a,now)}
  else if(screen!=='paused'&&now-lastMenu>60){idle=false;draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
- requestAnimationFrame(frame)
 }
 let idle=false,lastMenu=0,lastTalk=0,rolling=0,callTimer,lastLesson=0,lessons=+(read('lessons')??4)
 function call(text,bad){const e=$('#call');e.textContent=text;e.className='';void e.offsetWidth;e.className=bad?'on bad':'on';clearTimeout(callTimer);callTimer=setTimeout(()=>e.className='',1300)}
