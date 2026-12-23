@@ -176,4 +176,6 @@ const inkCard = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200
 <text x="48" y="335" font-size="104" letter-spacing="-6">Inkfall.</text>
 <text x="54" y="425" font-size="24">A city in three inks</text></g></svg>`);
 await sharp(inkCard).composite([{input:inkArt,left:465,top:0}]).png({palette:true,quality:90,compressionLevel:9}).toFile(path.join(outputDir,'inkfall.png'));
+// Redline's card is a picture taken in the game itself.
+await sharp('scripts/art/redline-card.jpg').png({palette:true,quality:90,compressionLevel:9}).toFile(path.join(outputDir,'game-race.png'));
 console.log('Generated post, site and game previews in public/og');

@@ -9,8 +9,8 @@ export const games = {
   },
   race: {
     title: 'Redline: Dust Run',
-    description: 'Tune your buggy and race through the canyon solo or with up to three friends. Join by code with optional voice chat.',
-    alt: 'Illustration of a desert highway winding between layers of red canyon rock.',
+    description: 'Combat racing in armed desert buggies. Three tracks, five cars, solo or with up to three friends by invite code. Free, in the browser.',
+    alt: 'A red war buggy with an exposed engine drifts across a desert road behind three rivals, under the word Redline.',
   },
 };
 

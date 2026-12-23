@@ -1,6 +1,12 @@
-Redline art sources
+REDLINE credits
 
-Rock, cliffs, boulders, sand, plants, barrel and metal textures: Poly Haven (polyhaven.com), CC0.
-Base car bodies: Zuujis free game assets, CC0, rebuilt here as war buggies with new engines, cages, wheels and armour.
-Mesh compression: meshoptimizer by Arseny Kapoulkine, MIT.
-Exhaust impulse responses: engine-sim by Ange Yaghi (AngeTheGreat), MIT. See ENGINE-SIM-LICENSE.txt.
+Game code, physics, tracks, effects, engine synthesis and interface: written for REDLINE.
+
+Rock, cliffs, boulders, sand, plants, trees, barrel and metal textures: Poly Haven (polyhaven.com), CC0 1.0.
+Base car bodies (Broadside, Skipjack, Windshift, Blue Hour): Zuujis free game assets
+(github.com/zuujis-cc0/free-game-assets), CC0 1.0. Rebuilt here as war buggies with new engines, cages,
+wheels and armour.
+Exhaust impulse responses: engine-sim by Ange Yaghi (AngeTheGreat), MIT.
+Libraries: three.js, PeerJS, meshoptimizer. Licence texts are in THIRD-PARTY-NOTICES.txt.
+
+No fonts, music or sound recordings are shipped, apart from the five exhaust responses above.
