@@ -41,10 +41,11 @@ wss.on('connection',c=>{
  c.once('close',()=>clearTimeout(expiry))
  c.on('message',(data,binary)=>{
   const now=Date.now();budget=Math.min(100,budget+(now-last)*.095)-1;last=now
-  // After a dead spot every held-back message lands at once. Skip the surplus; only a real flood is cut off.
-  if(budget<0){if(budget<-1400)c.terminate();return}
+  // After a dead spot every held-back message lands at once. Steering is always taken; the rest waits; only a real flood is cut off.
+  if(budget<-1400)return c.terminate()
   let r=c.room
   if(binary){
+   if(budget<0)return
    if(!r||!c.player.talking||data.length!==321)return
    data[0]=r.sockets.indexOf(c)
    for(let s of r.sockets)if(s!==c&&!s.silent&&s.readyState===1&&s.bufferedAmount<16000)s.send(data,{binary:true})
@@ -52,7 +53,7 @@ wss.on('connection',c=>{
   }
   let m
   try{m=JSON.parse(data)}catch{return c.terminate()}
-  if(!m||typeof m!=='object')return
+  if(!m||typeof m!=='object'||budget<0&&m.type!=='control')return
   if(!r){
    if(m.type==='create'){
     if(rooms.size>=100)return fail(c,'No rooms available. Try later.')
