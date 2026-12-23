@@ -88,19 +88,19 @@ const noiseGLSL=`
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 float fbm(vec2 p){return vn(p)*.55+vn(p*2.13+7.)*.28+vn(p*4.7+3.)*.17;}`
-const land={value:new T.Color(1,1,1)}
+const land={value:new T.Color(1,1,1)},fine={value:1}
 // Every rock, scanned or sculpted, shares the same sandstone strata in world space.
 function stoneMaterial(map,normalMap,scale=1,o={}){
  const m=new T.MeshStandardMaterial({map,normalMap,roughness:.94,metalness:0,...o});m.normalScale.set(scale,scale)
  m.onBeforeCompile=s=>{
-  s.uniforms.land=land
+  s.uniforms.land=land;s.uniforms.fine=fine
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 wp;varying vec3 wn;').replace('#include <project_vertex>',`#include <project_vertex>
   vec4 w4=vec4(transformed,1.);mat3 nm=mat3(modelMatrix);
   #ifdef USE_INSTANCING
   w4=instanceMatrix*w4;nm=nm*mat3(instanceMatrix);
   #endif
   wp=(modelMatrix*w4).xyz;wn=normalize(nm*objectNormal);`)
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 wp;varying vec3 wn;uniform vec3 land;'+noiseGLSL).replace('#include <map_fragment>',`#include <map_fragment>
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 wp;varying vec3 wn;uniform vec3 land;uniform float fine;'+noiseGLSL).replace('#include <map_fragment>',`#include <map_fragment>
   float lum=dot(diffuseColor.rgb,vec3(.35,.5,.15));
   float warp=fbm(wp.xz*.055)*3.4+fbm(wp.xz*.4)*.5,y=wp.y+warp;
   float b1=vn(vec2(y*.42,3.)),b2=vn(vec2(y*1.6,9.)),b3=vn(vec2(y*5.5,1.));
@@ -113,11 +113,11 @@ function stoneMaterial(map,normalMap,scale=1,o={}){
   diffuseColor.rgb*=1.-.5*smoothstep(.48,.8,stain)*(1.-abs(wn.y));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.35,.215),smoothstep(.6,.98,wn.y)*.5);
   // Whole districts of rock lean paler, redder or darker, so no two walls are the same stone.
-  float zone=vn(wp.xz*.011+4.),zone2=vn(wp.xz*.017+21.);
+  float zone=vn(wp.xz*.011+4.);
   diffuseColor.rgb*=mix(vec3(.80,.72,.70),vec3(1.16,1.10,1.02),smoothstep(.2,.8,zone));
-  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.12,.80,.66),smoothstep(.55,.85,zone2)*.55);
+  if(fine>.5){diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.12,.80,.66),smoothstep(.55,.85,vn(wp.xz*.017+21.))*.55);
   float joint=vn(vec2((wp.x*.8+wp.z*.6)*1.25+warp*.5,wp.y*.10+7.));
-  diffuseColor.rgb*=1.-.42*smoothstep(.76,.93,joint)*(1.-abs(wn.y));
+  diffuseColor.rgb*=1.-.42*smoothstep(.76,.93,joint)*(1.-abs(wn.y));}
   diffuseColor.rgb*=land;`)
  }
  return m
@@ -131,9 +131,9 @@ const soaked={value:0}
 const earth=new T.MeshStandardMaterial({map:kit.road,normalMap:kit.roadN,vertexColors:true,roughness:.96})
 earth.normalScale.set(.9,.9)
 earth.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{verge:{value:kit.verge},vergeN:{value:kit.vergeN},land,soaked})
+ Object.assign(s.uniforms,{verge:{value:kit.verge},vergeN:{value:kit.vergeN},land,soaked,fine})
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float damp;varying float vDamp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvDamp=damp;')
- s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D verge,vergeN;uniform vec3 land;uniform float soaked;varying float vDamp;float edgeMix,rutMix,pool,relief,near_;'+noiseGLSL)
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D verge,vergeN;uniform vec3 land;uniform float soaked,fine;varying float vDamp;float edgeMix,rutMix,pool,relief,near_;'+noiseGLSL)
  .replace('#include <map_fragment>',`
   vec2 u=vMapUv;float big=fbm(u*.07),mid=fbm(u*.45+11.);
   edgeMix=smoothstep(4.6,8.4,abs(u.x)+(mid-.5)*4.2);
@@ -142,10 +142,11 @@ earth.onBeforeCompile=s=>{
   rutMix*=1.-edgeMix;
   near_=smoothstep(46.,10.,length(vViewPosition));
   // Potholes, rain channels running off the crown, and stones thrown to the outside of the ruts.
-  float pit=smoothstep(.70,.86,vn(u*vec2(.42,.23)+31.))*(1.-edgeMix)*(1.-rutMix);
-  float gully=smoothstep(.16,.02,abs(fbm(vec2(u.x*.5+u.y*.10,u.y*.16)+5.)-.5))*smoothstep(3.6,6.5,abs(u.x));
-  vec2 sg=u*3.1,sc=floor(sg);float sr=h21(sc+7.);vec2 so=fract(sg)-.5-(vec2(h21(sc),h21(sc+3.))-.5)*.5;
-  float stone=near_*step(.72-.30*edgeMix,sr)*smoothstep(.27,.10,length(so*vec2(1.,1.35))/(.35+sr*.75))*(1.-rutMix*.9)*smoothstep(1.2,4.4,abs(u.x)+(mid-.5)*3.);
+  float pit=0.,gully=0.,stone=0.,sr=0.;if(fine>.5){
+  pit=smoothstep(.70,.86,vn(u*vec2(.42,.23)+31.))*(1.-edgeMix)*(1.-rutMix);
+  gully=smoothstep(.16,.02,abs(fbm(vec2(u.x*.5+u.y*.10,u.y*.16)+5.)-.5))*smoothstep(3.6,6.5,abs(u.x));
+  vec2 sg=u*3.1,sc=floor(sg);sr=h21(sc+7.);vec2 so=fract(sg)-.5-(vec2(h21(sc),h21(sc+3.))-.5)*.5;
+  stone=near_*step(.72-.30*edgeMix,sr)*smoothstep(.27,.10,length(so*vec2(1.,1.35))/(.35+sr*.75))*(1.-rutMix*.9)*smoothstep(1.2,4.4,abs(u.x)+(mid-.5)*3.);}
   relief=-rutMix*.075-pit*.085-gully*.07+stone*.035+(mid-.5)*.05*edgeMix;
   vec3 r=texture2D(map,u/4.6).rgb;r=mix(r,texture2D(map,u/13.7+.37).rgb,.4);
   vec3 g=texture2D(verge,u/6.3).rgb;g=mix(g,texture2D(verge,u/17.+.2).rgb,.35);
@@ -270,7 +271,8 @@ const sky=new T.Mesh(new T.SphereGeometry(340,30,18),new T.ShaderMaterial({
  col+=halo*exp(-a*3.2)+stars*vec3(.95,.95,.86)*smoothstep(.045,.040,a);
  col=mix(col,low*.55,smoothstep(0.,-.12,d.y));gl_FragColor=vec4(pow(max(col,0.),vec3(2.2))*1.12,1.);}`
 }))
-scene.add(sky)
+// Drawn after the solid world, so the clouds are only worked out where sky really shows.
+sky.renderOrder=6;scene.add(sky)
 // Distant mesas in three layers of haze, drawn as eroded plateaus.
 const skyline=tex(2048,256,(c,w,h)=>{
  const wave=(x,k,p)=>sin(x/w*2*PI*k+p)
@@ -902,11 +904,16 @@ const bubble=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.
    float a=f*.95+edge*(.045+.10*glow*f+ring*1.1)+ring*.55;
    a*=smoothstep(-.62,-.30,q.y)*mix(.35+.65*step(.45,fract(t*7.)),1.,smoothstep(0.,.25,life));
    gl_FragColor=vec4(col*a*1.15,1.);}`})
-// Boost flame: a hot white root, a blue body that tears itself apart and a run of shock diamonds.
-const jetGeo=new T.ConeGeometry(.20,1.7,16,6,true);jetGeo.rotateX(PI/2);jetGeo.translate(0,0,.85)
+// Boost flame: a hot white root fading into a blue body that flickers and thins out.
+// Seen from the chase camera the flame points almost at the lens, so it is drawn as a card that
+// runs from the pipe to the tip and always faces the eye.
+const jetGeo=new T.PlaneGeometry(1,1)
 const jetMat=()=>new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{color:{value:blueFlame.clone()},t:jetTime},
- vertexShader:'varying vec3 q,n,e;uniform float t;void main(){q=position;float u=position.z/1.7;vec3 p=position;p.xy*=.62+1.1*sin(min(u*3.,1.57))*(1.-u*.35);p.xy+=vec2(sin(t*61.+u*9.),cos(t*53.+u*8.))*.045*u;n=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(p,1.);e=normalize(-m.xyz);gl_Position=projectionMatrix*m;}',
- fragmentShader:`varying vec3 q,n,e;uniform vec3 color;uniform float t;${noiseGLSL}void main(){float u=clamp(q.z/1.7,0.,1.),a=atan(q.y,q.x);float k=fbm(vec2(sin(a)*1.1+3.,u*3.2-t*13.));float body=smoothstep(u-.45,u+.55,k+.25)*smoothstep(0.,.75,abs(dot(normalize(n),e)));vec3 c=mix(vec3(1.7,2.,2.4),color,smoothstep(.0,.30,u))*(.62+.22*sin(u*11.-.6));gl_FragColor=vec4(c*body*(1.-u),1.);}`})
+ vertexShader:`varying vec2 q;uniform float t;void main(){q=vec2(position.x*2.,position.y+.5);vec4 a=modelViewMatrix*vec4(0.,0.,0.,1.),b=modelViewMatrix*vec4(sin(t*31.)*.05,cos(t*27.)*.05,1.9,1.);
+  vec2 d=b.xy-a.xy;d=length(d)<.02?vec2(0.,-1.):normalize(d);float u=q.y*1.12-.12;vec4 p=mix(a,b,u);p.xy+=vec2(-d.y,d.x)*position.x*.62-d*(q.y<.5?.10:0.);gl_Position=projectionMatrix*p;}`,
+ fragmentShader:`varying vec2 q;uniform vec3 color;uniform float t;${noiseGLSL}void main(){float u=q.y,x=abs(q.x);float wide=mix(.62,.12,smoothstep(.12,1.,u))*smoothstep(-.02,.16,u)*(.85+.3*vn(vec2(u*5.-t*16.,3.)));
+  float body=exp(-pow(x/max(wide,.02),2.)*2.2)*(1.-smoothstep(.55,1.,u)),core=exp(-pow(x/max(wide*.42,.02),2.)*2.)*(1.-smoothstep(.10,.62,u));
+  gl_FragColor=vec4(color*body*.62+vec3(1.7,1.9,2.2)*core*smoothstep(0.,.12,u),1.);}`})
 const dress=r=>{r.dome=(()=>{const m=mesh(r.root,new T.SphereGeometry(2.5,40,26),bubble.clone(),0,.95,0,false);m.scale.set(.86,.72,1.12);m.renderOrder=4;return m})()
  r.gun=(()=>{
  const g=group(r.body),b=batch()
@@ -914,7 +921,7 @@ const dress=r=>{r.dome=(()=>{const m=mesh(r.root,new T.SphereGeometry(2.5,40,26)
  b.build(g);g.visible=false;return g
  })()
  r.plow=(()=>{const g=group(r.body),b=batch();for(const s of [-1,1])b.box(iron,s*.62,.62,-2.62,1.35,.62,.12,-.25,s*.42,0);b.box(alloy,0,.62,-2.98,.16,.86,.2,-.2);b.build(g);const hot=basic({color:new T.Color(5,.9,.35),transparent:true,opacity:.9,fog:false});g.hot=[-1,1].map(s=>{const m=mesh(g,cube,hot,s*.62,.42,-2.74,false);m.scale.set(1.3,.10,.08);m.rotation.y=s*.42;return m});g.visible=false;return g})()
- r.glow=[-1,1].map(s=>{const m=mesh(r.root,panel,basic({map:soot,color:0xffffff,transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false,fog:false}),s*1.25,.22,2.0,false);m.scale.set(1.5,1.1,1);m.visible=false;return m})
+ r.glow=[-1,1].map(s=>{const m=mesh(r.root,panel,basic({map:softGlow,color:0xffffff,transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false,fog:false}),s*1.25,.22,2.0,false);m.scale.set(1.5,1.1,1);m.visible=false;return m})
  r.jets=[-1,1].map(side=>{
   const flame=mesh(r.body,jetGeo,jetMat(),side*.47,.52,2.42,false);flame.material.color=flame.material.uniforms.color.value
   flame.receiveShadow=false;return flame
@@ -943,7 +950,7 @@ const themes=[
  {fog:0xc79868,thick:.0155,sun:0xffd9ae,power:2.7,sky:1.05,low:[.80,.61,.43],high:[.56,.44,.33],puffs:[.90,.72,.53],halo:[.34,.24,.13],stars:0,skyline:0xe6bd94,dust:[.80,.62,.44],land:[.98,1.0,.98],beam:120,lamps:5,wet:0,exposure:1.05,at:[-44,36,10],air:.6}
 ]
 let look=themes[0],scenic=-1,sunFrom=V(...look.at)
-const pmrem=new T.PMREMGenerator(renderer),dome=new T.Scene(),domeSky=new T.Mesh(new T.SphereGeometry(50,24,16),sky.material);dome.add(domeSky)
+const skies=[],pmrem=new T.PMREMGenerator(renderer),dome=new T.Scene(),domeSky=new T.Mesh(new T.SphereGeometry(50,24,16),sky.material);dome.add(domeSky)
 export function setTrack(n){
  useTrack(n);if(scenic===n)return
  scenic=n;look=themes[n];track.open=n===1
@@ -956,7 +963,7 @@ export function setTrack(n){
  sprayTone.setRGB(...(look.stars?[.42,.5,.68]:[.86,.72,.58]),T.LinearSRGBColorSpace)
  {const u=leafMesh.material.uniforms;u.lit.value.set(look.sun).multiplyScalar(look.stars?.55:1.35);u.haze.value.set(look.fog);u.thick.value=look.thick}
  land.value.setRGB(...look.land,T.LinearSRGBColorSpace);beamLight.intensity=look.beam;lamps.value=look.lamps
- scene.environment?.dispose();scene.environment=pmrem.fromScene(dome,.02,1,100).texture;scene.environmentIntensity=look.sky
+ scene.environment=(skies[n]??=pmrem.fromScene(dome,.02,1,100)).texture;scene.environmentIntensity=look.sky
  const z=finish-2;arch.position.set(road(z),hill(z),-z);arch.rotation.y=-angle(z)
  stream(0,true)
 }
@@ -966,7 +973,7 @@ function battle(t,dt,w){
  flick+=dt;const tick=flick>.026;if(tick)flick=0
  for(const a of cars){
   const r=racerOf(a),on=r.root.visible,x=road(a.z)+a.x
-  r.dome.visible=on&&a.shield>0;if(r.dome.visible){const u=r.dome.material.uniforms;u.t.value=t%100;u.life.value=min(1,a.shield/1.4);u.hit.value.w+=dt}r.gun.visible=a.item===1;{const n=a.drift?stage(a.charge):0;for(const m of r.glow){m.visible=n>0;if(n){m.material.color.set(sparkTones[n]).multiplyScalar(1.5);const k=1+.35*Math.random()+.2*n;m.scale.set(.85*k,.6*k,1)}}}r.plow.visible=a.ram>0&&(a.ram>1.2||t*9%1>.4)
+  r.dome.visible=on&&a.shield>0;if(r.dome.visible){const u=r.dome.material.uniforms;u.t.value=t%100;u.life.value=min(1,a.shield/1.4);u.hit.value.w+=dt}r.gun.visible=a.item===1;{const n=a.drift?stage(a.charge):0;for(const m of r.glow){m.visible=n>0;if(n){m.material.color.set(sparkTones[n]).multiplyScalar(1.1);const k=1+.35*Math.random()+.2*n;m.scale.set(1.15*k,.8*k,1)}}}r.plow.visible=a.ram>0&&(a.ram>1.2||t*9%1>.4)
   nameplate(r,a,on&&a!==me&&!a.bot&&!!a.name&&a.id!=='a'&&a.id!=='b')
   if(on&&a.land>(r.landed||0)+.12&&a.air===0){const f=a.land;for(const s of [-1,1])for(let i=0;i<5*f+1;i++)soots.emit(x+s*(1.1+Math.random()*.5),a.y+.12,-a.z+rnd(1.7),s*(2+Math.random()*4)*f,.5+Math.random()*1.4*f,-a.v*.35+rnd(2),.8,3.3*f,.55+Math.random()*.4,0xb07a50,.42);for(let i=0;i<6*f;i++)chunks_.emit(x+rnd(1.4),a.y+.1,-a.z+rnd(1.8),rnd(5),1.5+Math.random()*4*f,-a.v*.5+rnd(4),.04+Math.random()*.07,clod[i%3],.9);if(a===me)shake=max(shake,.34*f)}
   r.landed=a.land
@@ -1257,6 +1264,7 @@ float vg=smoothstep(1.18,.38,length((v-.5)*vec2(1.15,1.05)));c*=mix(.66,1.,vg);
 c=mix(c,vec3(.75,.06,.02)*(.3+l),red*(1.-vg)*(.75+.25*sin(t*9.)));
 c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.012;
 gl_FragColor=vec4(c,1.);}`)
+let locked=false,struggling=0;export const paced=()=>locked
 let capped=false,tried=0,scale=1,slow=0,frames=0,W=1,H=1,strikes=0,count=0,told=()=>{}
 function blit(m,to){quad.material=m;renderer.setRenderTarget(to);renderer.render(flatScene,flatCam)}
 function present(t,dt){
@@ -1269,6 +1277,8 @@ function present(t,dt){
   if(capped&&ms<26)capped=false
   if(!capped&&lid&&tried&&ms>tried*.95){capped=true;tried=0;scale=1;resize();return finish_(t)}
   tried=lid&&!capped?ms:0
+  // As cheap as it gets and still short of 60: an even 30 feels better than a rate that wanders.
+  if(!capped&&scale<=.63&&(level==='low'||!auto)&&ms>22&&ms<60){if(++struggling>2){locked=capped=true;struggling=0;scale=.8;resize();return finish_(t)}}else struggling=0
   if(ms>(capped?38:21)){if(scale>.62){scale-=.1;resize()}else if(auto&&++strikes>2&&level!=='low'){strikes=0;const down={ultra:'high',high:'medium',medium:'low'}[level];apply(down);told(down)}}
   else if(ms<(capped?35:14)&&scale<1&&!capped){scale=min(1,scale+.05);resize()}
  }}
@@ -1310,7 +1320,7 @@ function guess(){
 }
 const thrifty=()=>{const c=navigator.connection;return !!c&&(c.saveData||/2g|3g/.test(c.effectiveType||''))}
 function apply(name){
- level=name;Q=levels[name];strikes=0;scale=1
+ level=name;Q=levels[name];if(locked)locked=capped=false;fine.value=name==='low'?0:1;strikes=0;scale=1
  full.samples=Q.samples;full.dispose();ping.dispose();if(!Q.bloom){renderer.setRenderTarget(ping);renderer.setClearColor(0,1);renderer.clear();renderer.setRenderTarget(null);renderer.setClearColor(look.fog)}
  sun.shadow.mapSize.set(Q.shadow,Q.shadow);sun.shadow.map?.dispose();sun.shadow.map=null
  for(const t of Object.values(kit))if(t.isTexture&&t.anisotropy!==Q.aniso){t.anisotropy=Q.aniso;t.needsUpdate=true}

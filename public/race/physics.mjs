@@ -164,7 +164,7 @@ export function surface(x,z){
 // Four independent wheels. Each corner has a spring, a damper that is softer in bump than in
 // rebound, and a rubber stop for the last few centimetres. Driving, braking and cornering forces act
 // at the road while the mass sits above it, which is what makes the car squat, dive and lean.
-const RIVAL=.91,RIDE=.80,k0=a=>(128+22*a.kit[2])*.4489
+const RIVAL=.955,RIDE=.80,k0=a=>(128+22*a.kit[2])*.4489
 export function suspension(a,dt){
  let fy=-G,Tp=0,Tr=0,contact=0,minY=-Infinity,load=0
  const k=128+22*a.kit[2],damp=12+2.3*a.kit[2],hurt=a.wreck?0:clamp((.55-a.health)/.55,0,1),bad=a.spinDir<0?1:3

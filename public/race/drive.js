@@ -1,4 +1,4 @@
-import {draw,warm,resetView,setTrack,setView,views,setQuality} from './scene.js'
+import {draw,warm,resetView,setTrack,setView,views,setQuality,paced} from './scene.js'
 import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
@@ -326,6 +326,7 @@ function play(dt,now){
  $('#acts').style.setProperty('--fuel',mine.fuel*100+'%')
 }
 function frame(now){
+ if(screen==='race'&&paced()&&now-last<29)return requestAnimationFrame(frame)
  let dt=Math.min(.22,(now-last)*.001);last=now
  if(screen==='race')play(dt,now)
  else if(screen!=='paused'&&now-lastMenu>60){draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
