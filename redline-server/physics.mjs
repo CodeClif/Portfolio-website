@@ -4,11 +4,11 @@ export const clamp=(v,a,b)=>min(b,max(a,v)),step=1/120
 const long=1.42
 // Five cars, five characters. top in m/s before tuning, pull is engine force, red in engine speed.
 export const garage=[
- {name:'Dustfang',engine:'5.7 V8',note:'All-rounder',top:53,pull:1,grip:.4,tough:1,gears:6,bars:[.76,.78,.72,.7]},
- {name:'Hornet',engine:'Turbo inline 5',note:'Rally grip',top:51.8,pull:1.1,grip:2.2,tough:.96,gears:6,bars:[.66,.9,.95,.62]},
- {name:'Nomad',engine:'Turbo inline 6',note:'Heavy and hard to stop',top:52.4,pull:.97,grip:1.3,tough:1.22,gears:6,bars:[.7,.72,.84,.95]},
- {name:'Cobalt',engine:'5.2 V10',note:'Fastest, thin armour',top:55.6,pull:.98,grip:1,tough:.84,gears:7,bars:[.98,.74,.8,.42]},
- {name:'Skull',engine:'Supercharged 7.0 V8',note:'Raw power, loose tail',top:53.4,pull:1.14,grip:-.9,tough:1.08,gears:5,bars:[.8,1,.5,.82]}
+ {name:'Dustfang',mass:1,engine:'5.7 V8',note:'All-rounder',top:53,pull:1,grip:.4,tough:1,gears:6,bars:[.76,.78,.72,.7]},
+ {name:'Hornet',mass:0.92,engine:'Turbo inline 5',note:'Rally grip',top:51.8,pull:1.1,grip:2.2,tough:.96,gears:6,bars:[.66,.9,.95,.62]},
+ {name:'Nomad',mass:1.28,engine:'Turbo inline 6',note:'Heavy and hard to stop',top:52.4,pull:.97,grip:1.3,tough:1.22,gears:6,bars:[.7,.72,.84,.95]},
+ {name:'Cobalt',mass:0.87,engine:'5.2 V10',note:'Fastest, thin armour',top:55.6,pull:.98,grip:1,tough:.84,gears:7,bars:[.98,.74,.8,.42]},
+ {name:'Skull',mass:1.07,engine:'Supercharged 7.0 V8',note:'Raw power, loose tail',top:53.4,pull:1.14,grip:-.9,tough:1.08,gears:5,bars:[.8,1,.5,.82]}
 ]
 export const carId=n=>Number.isInteger(n)&&garage[n]?n:0
 // Road speed at which each gear reaches the red line. Top gear leaves room for a boost.
@@ -103,7 +103,9 @@ export function terrain(x,z){
  if(!e)return hill(z)
  return hill(z)*(1-e)+e*(base(z)+.38+.22*sin(z/12+x*.12)+.13*sin(x*2+z*.5)+abs(x)*.023+.32*cos(z*.47+x))
 }
-export const ground=(x,z)=>terrain(x,z)-sink(x,z)+.035*sin(x*1.5+z*.9)+.028*sin(z*.62-x*.4)+.021*cos(z*1.23+x)
+// The bank of loose dirt pushed up along the road's edge.
+export const berm=(x,z)=>{const d=(abs(x)-9.6)/1.1;return d*d>9?0:.34*exp(-d*d)*(.6+.4*sin(z*.31+x))}
+export const ground=(x,z)=>terrain(x,z)-sink(x,z)+berm(x,z)+.035*sin(x*1.5+z*.9)+.028*sin(z*.62-x*.4)+.021*cos(z*1.23+x)
 export const gust=(z,t)=>track.wind*max(0,sin(t*.9+z/90))*sin(t*.37+1)
 export const FIRE=1,MINE=2,SHIELD=3,NITRO=4,TORNADO=5,SHOCK=6,STORM=7,RAM=8,MYSTERY=9,ammo=[0,3,2,1,1,1,1,1,1]
 // A mystery crate looks at who opens it: leaders get defence, the back of the field gets chaos.
@@ -148,35 +150,50 @@ export function grid(players){
  return players.map(({id,name,kit,bot,car},i)=>({
   id,name,i,car:carId(car),gear:0,rpm:.13,shift:0,change:0,throttle:0,kit:loadout(kit),bot:!!bot,x:[0,-3.4,3.4,-6.5,6.5][i],z:0,v:0,vx:0,turn:0,y:hill(0),vy:0,pitch:0,roll:0,wp:0,wr:0,
   fuel:1,power:false,air:0,land:0,done:0,bumps:0,grounded:true,wheels:[0,0,0,0],
-  yaw:0,flip:0,drift:false,health:1,burn:0,spin:0,spinDir:1,slick:0,shield:0,wreck:0,ghost:0,item:0,rounds:0,reload:0,by:null,wrecks:0,wet:0,
+  yaw:0,yr:0,hang:0,ax:0,ay:0,load:1,dazed:0,flip:0,drift:false,health:1,burn:0,spin:0,spinDir:1,slick:0,shield:0,wreck:0,ghost:0,item:0,rounds:0,reload:0,by:null,wrecks:0,wet:0,
   rush:0,charge:0,draft:0,loop:0,spun:0,trick:0,hop:false,held:0,lift:0,storm:0,ram:0
  }))
 }
-// Four contact patches. Integrate spring, damping, heave and angular velocities
-// independently of the display refresh rate. No tyre forces during flight.
+// What the tyres stand on: packed road, loose verge, the mud round a pool, or the pool itself.
+export const DROOP=-.24,BUMP=.22,G=13.6
+export function surface(x,z){
+ const wet=soak(x,z),loose=clamp((abs(x)-5.2)/3,0,1)
+ if(wet>0)return .74
+ return (1-.17*loose)*(1-.24*clamp((wet+.55)/.55,0,1))
+}
+// Four independent wheels. Each corner has a spring, a damper that is softer in bump than in
+// rebound, and a rubber stop for the last few centimetres. Driving, braking and cornering forces act
+// at the road while the mass sits above it, which is what makes the car squat, dive and lean.
+const RIDE=.80,k0=a=>(128+22*a.kit[2])*.4489
 export function suspension(a,dt){
- let fy=-9.81,Tp=0,Tr=0,contact=0,minY=-Infinity
- const k=128+22*a.kit[2],damp=12+2.3*a.kit[2]
+ let fy=-G,Tp=0,Tr=0,contact=0,minY=-Infinity,load=0
+ const k=128+22*a.kit[2],damp=12+2.3*a.kit[2],hurt=a.wreck?0:clamp((.55-a.health)/.55,0,1),bad=a.spinDir<0?1:3
  for(let i=0;i<4;i++){
   const x=i<2?-1.21:1.21,z=i%2?-1.34:1.34
   const h=ground(a.x+x,a.z+z)
   const at=a.y+a.pitch*z+a.roll*x
-  const stroke=clamp(h-at,-.24,.22)
+  const stroke=clamp(h-at,DROOP,BUMP)
   a.wheels[i]=stroke
-  minY=max(minY,h-.22-a.pitch*z-a.roll*x)
-  if(h<at-.24)continue
-  const roadSpeed=(ground(a.x+x+a.vx*dt,a.z+z+a.v*dt)-h)/dt
-  const force=clamp(9.81+k*stroke+damp*(roadSpeed-a.vy-a.wp*z-a.wr*x),0,104)*.25
-  fy+=force;Tp+=z*force;Tr+=x*force;contact++
+  minY=max(minY,h-BUMP-a.pitch*z-a.roll*x)
+  if(h<at+DROOP)continue
+  const closing=(ground(a.x+x+a.vx*dt,a.z+z+a.v*dt)-h)/dt-a.vy-a.wp*z-a.wr*x
+  // A badly damaged car sags and wallows on one corner.
+  const weak=i===bad?1-.4*hurt:1,stop=max(0,stroke-.13)
+  const force=clamp(G+(k*stroke+damp*closing*(closing>0?.85:1.3))*weak+stop*stop*9000,0,230)*.25
+  fy+=force;Tp+=z*force;Tr+=x*force;load+=force;contact++
  }
- if(contact===0){a.air+=dt;Tp=-.29}
- else{
-  if(a.air>.18){a.land=clamp(-a.vy*.09,.18,1);a.fuel=min(1,a.fuel+.16);a.v*=1-.019*(3-a.kit[2])}
-  a.air=0
+ if(contact===0){
+  a.air+=dt
+  // In flight the nose settles towards the way the car is falling; whatever spin it left with stays.
+  Tp=((Math.atan2(a.vy,max(a.v,12))-.05-a.pitch)*3.2-.5*a.wp)*2.15+1.5*a.wp*2.15;Tr=1.5*a.wr*1.65
+ }else{
+  if(a.air>.18){a.land=clamp(-a.vy*.075,.18,1);a.fuel=min(1,a.fuel+.16);a.v*=1-.019*(3-a.kit[2])}
+  a.air=0;Tp+=(a.ax||0)*RIDE;Tr+=(a.ay||0)*RIDE
  }
- a.grounded=contact>0
+ a.grounded=contact>0;a.load+=(load/G-a.load)*min(1,dt*22)
  a.vy+=fy*dt;a.y+=a.vy*dt
- if(a.y<minY){a.y=minY;a.vy=max(a.vy,-1)}
+ // Out of travel: the chassis meets the ground and gives a little of the blow back.
+ if(a.y<minY){a.y=minY;if(a.vy<0)a.vy*=-.10}
  a.wp+=(Tp/2.15-1.5*a.wp)*dt
  a.wr+=(Tr/1.65-2*a.wr)*dt
  a.pitch=clamp(a.pitch+dt*a.wp,-.36,.31)
@@ -277,16 +294,16 @@ export function update(cars,controls,time,dt=step,w=null){
   if(!a.wreck)a.health=min(1,a.health+dt*.022)
   if(a.wreck>0){
    a.wreck-=dt;a.power=a.drift=false;a.turn*=.98
-   if(a.wreck<=0)Object.assign(a,{wreck:0,flip:0,loop:0,trick:0,spun:0,lift:0,storm:0,yaw:0,fr:0,lr:0,health:1,ghost:2.4,x:0,vx:0,v:34,gear:2,y:hill(a.z)+.4,vy:0,pitch:0,roll:0,wp:0,wr:0,by:null})
+   if(a.wreck<=0)Object.assign(a,{wreck:0,flip:0,loop:0,trick:0,spun:0,lift:0,storm:0,yaw:0,yr:0,hang:0,ax:0,ay:0,load:1,fr:0,lr:0,health:1,ghost:2.4,x:0,vx:0,v:34,gear:2,y:hill(a.z)+.4,vy:0,pitch:0,roll:0,wp:0,wr:0,by:null})
   }
   const input=a.wreck?{}:a.bot?think(a,cars,w,time,curve):controls[a.id]||{}
   const lost=a.wreck>0||a.lift>0
   if(a.hop&&!input.brake)a.hop=false
   const brake=!!input.brake&&!a.hop
-  const steer=lost?0:clamp((+input.steer||0)*(a.spin?.7:1)+(a.burn?.12*sin(time*9+a.i):0),-1,1)
+  const steer=lost?0:clamp((+input.steer||0)*(a.spin?.7:1)+(a.burn?.12*sin(time*9+a.i):0)+.05*(a.wreck?0:clamp((.55-a.health)/.55,0,1))*(a.spinDir||1),-1,1)
   // The wheel turns at a human rate and straightens a little faster than it winds on.
   a.turn+=clamp(steer-a.turn,-1,1)*min(1,dt*9)*.6+clamp((steer-a.turn)*20,-1,1)*min(abs(steer-a.turn),dt*(abs(steer)<abs(a.turn)?3:1.6))
-  let prev=a.v,last=a.vx
+  let prev=a.v,push=0
   const slid=a.drift
   a.drift=!lost&&brake&&abs(a.turn)>.28&&a.v>14&&a.grounded&&!a.spin
   if(a.drift)a.charge=min(2,a.charge+dt*(.55+.6*abs(a.turn)))
@@ -296,35 +313,42 @@ export function update(cars,controls,time,dt=step,w=null){
   a.fuel=clamp(a.fuel+dt*(a.power&&pushed&&!a.rush?-.30:a.drift?.24:input.boost?0:.049),0,1)
   gearbox(a,lost||brake&&!a.drift||a.spin?0:1,dt)
   if(a.grounded&&!a.wreck){
-   const edge=clamp((abs(a.x)-6.5)/1.6,0,1)
+   const edge=clamp((abs(a.x)-6.5)/1.6,0,1),surf=surface(a.x,a.z)
    // Engine force falls as the gears get taller, the tyres cap it at low speed, and drag sets the top.
    const top=a.bot?50.4+a.i*.45+(pace===null?0:clamp((pace-a.z)*.06,-6,5.5)):car.top+engine*1.7,set=ratios[a.car],lug=set[set.length-1]
    const force=g=>{const x=min(1.05,a.v/set[g]);return (1.08-.62*(x-.78)**2)/set[g]}
    const cruise=5.6*car.pull*(1+engine*.035),pull=cruise*force(a.gear)/((1.08-.62*(top/lug-.78)**2)/lug),drag=cruise*(a.v/top)**2
    let accel=min(pull*a.throttle,14.2+grip*.5)*(1-(1-a.health)*.12-(a.burn?.3:0))-drag+(a.power?8.8*(1-(a.v/(top*1.75))**2):0)-edge*a.v*.12-a.wet*a.v*.8
-   accel-=abs(a.turn)*a.v*(a.drift?.085:.036)+9.81*sin(a.pitch)
+   accel-=abs(a.turn)*a.v*(a.drift?.085:.036)+9.81*sin(a.pitch-(a.ax||0)*RIDE/(4*k0(a)))
    if(a.spin)accel=min(accel,-4)
-   if(brake&&!a.drift)accel=-23
+   if(brake&&!a.drift)accel=-19*(.55+.45*surf)*min(1.1,a.load+.15)
    a.v=clamp(a.v+accel*dt,0,84)
-   const loose=(a.slick?.55:1)*(a.storm?.82:1)*(a.spin?.75:1)*(a.wet>.03?.85:1)
+   const loose=(a.slick?.55:1)*(a.storm?.82:1)*(a.spin?.75:1)*(.35+.65*surf)*clamp(a.load,.25,1.25)
    const maxGrip=(21+grip*3.4)*(a.drift?1.22:1)*loose
    const required=curve*a.v*a.v
-   const yaw=(a.turn*min(a.v*.36,10.4)*(a.drift?1.3:1)-a.vx)*(4.6+grip*.5)*(a.drift?.7:1)*loose
-   a.vx+=dt*(clamp(yaw+required*.9,-maxGrip,maxGrip)-required+gust(a.z,time))
-   a.wr+=clamp(a.vx-last,-.4,.4)*.15
-   a.wp+=clamp(a.v-prev,-.4,.4)*.2
+   // The front wheels swing the nose; the tyres then drag the car's path round to follow it.
+   const aim=Math.atan2(a.turn*min(a.v*.36,10.4)*(a.drift?1.3:1),max(a.v,18)),nose=a.yaw-a.hang
+   const wish=(max(a.v,18)*Math.tan(aim*.35+nose*.65)-a.vx)*(6.6+grip*.6)*(a.drift?.66:1)*loose
+   push=clamp(wish+required*.9,-maxGrip,maxGrip)
+   a.vx+=dt*(push-required+gust(a.z,time))
   }
-  // The nose follows the direction of travel; a drift or a knock hangs the tail out a set amount.
+  // Longitudinal and sideways acceleration, as the chassis feels them.
+  {const f=1-exp(-dt*26);a.ax+=((a.grounded&&!a.wreck?clamp((a.v-prev)/dt,-26,17):0)-a.ax)*f;a.ay+=(push-a.ay)*f}
   if(a.spin>0)a.spin=max(0,a.spin-dt)
   if(!a.wreck){
-   const target=clamp(Math.atan2(a.vx,max(a.v,18))*1.0+(a.drift?a.turn*.27:0)+(a.spin?a.spinDir*.38*sin(TAU*1.25*(1-a.spin/SKID))*(a.spin/SKID)**.8:0),-.5,.5)
-   a.yaw+=(target-a.yaw)*(1-exp(-dt*(a.drift?5:8)))
+   // A drift or a knock hangs the tail out by a set amount on top of the way the car is pointed.
+   const hang=(a.drift?a.turn*.36:0)+(a.spin?a.spinDir*.38*sin(TAU*1.25*(1-a.spin/SKID))*(a.spin/SKID)**.8:0)
+   a.hang+=(hang-a.hang)*(1-exp(-dt*(a.drift?6:9)))
+   const aim=Math.atan2(a.turn*min(a.v*.36,10.4)*(a.drift?1.3:1),max(a.v,18))
+   if(a.grounded)a.yr+=((clamp(aim+a.hang,-.5,.5)-a.yaw)*230-a.yr*27)*dt
+   else a.yr*=exp(-dt*2.2)
+   a.yaw=clamp(a.yaw+a.yr*dt,-.5,.5)
   }
   // Inside the funnel: hauled up, tumbled twice round, dropped.
   if(a.lift>0){
    a.lift=max(0,a.lift-dt);const u=1-a.lift/LIFT,e=u*u*(3-2*u)
-   a.v*=exp(-dt*.85);a.vx=(sin(time*5.2+a.i*2)*6-clamp(a.x,-6,6)*.8);a.yaw=0
-   if(a.lift>.45)a.vy+=((hill(a.z)+7.2+a.i*.5-a.y)*7-a.vy*4+9.81)*dt
+   a.v*=exp(-dt*.85);a.vx=(sin(time*5.2+a.i*2)*6-clamp(a.x,-6,6)*.8);a.yaw=a.yr=a.hang=0
+   if(a.lift>.45)a.vy+=((hill(a.z)+7.2+a.i*.5-a.y)*7-a.vy*4+G)*dt
    a.flip=e*TAU*2;a.loop=e*TAU
    if(!a.lift){a.flip=a.loop=0;a.ghost=1;a.v=max(a.v,14)}
   }
@@ -412,7 +436,9 @@ export function update(cars,controls,time,dt=step,w=null){
   if(4.05-abs(dz)<2.78-abs(dx)){
    let front=dz>0?a:b,back=dz>0?b:a
    const impact=max(0,back.v-front.v)
-   front.v+=impact*.45;back.v-=impact*.6;back.z=front.z-4.05
+   // Momentum is shared by weight, so a Nomad shoves and a Cobalt gets shoved.
+   const mf=garage[front.car].mass,mb=garage[back.car].mass
+   front.v+=impact*1.12*mb/(mf+mb);back.v-=impact*1.12*mf/(mf+mb);back.z=front.z-4.05
    if(impact>5){
     // The one in front is lifted by the tail and jolted on; the one behind stands on its nose.
     const p=min(1.6,impact*.06);front.wp-=p*1.25;front.vy+=p*.9;back.wp+=p*1.05;front.wr+=clamp(dx*(dz>0?1:-1),-1,1)*p*.8
@@ -422,8 +448,8 @@ export function update(cars,controls,time,dt=step,w=null){
   }else{
    let sep=(2.78-abs(dx))*.5
    a.x=clamp(a.x+s*sep,-8.2,8.2);b.x=clamp(b.x-s*sep,-8.2,8.2)
-   const closing=max(0,(b.vx-a.vx)*s),push=closing*.55
-   a.vx+=s*push;b.vx-=s*push
+   const closing=max(0,(b.vx-a.vx)*s),ma=garage[a.car].mass,mb=garage[b.car].mass,share=closing*1.12/(ma+mb)
+   a.vx+=s*share*mb;b.vx-=s*share*ma
    if(closing>5){
     say(w,'hit',a,{v:Math.round(closing)});{const p=min(1.7,closing*.085);a.wr+=s*p;b.wr-=s*p;a.vy+=p*.5;b.vy+=p*.5}
     const aHit=b.vx*-s<a.vx*s
@@ -477,7 +503,7 @@ export function snapshot(cars,w,t){
  w.events=[];return m
 }
 // Wheel travel follows from the ground, so it never needs to cross the network.
-export function settle(a){for(let i=0;i<4;i++){const x=i<2?-1.21:1.21,z=i%2?-1.34:1.34;a.wheels[i]=clamp(ground(a.x+x,a.z+z)-a.y-a.pitch*z-a.roll*x,-.24,.22)}}
+export function settle(a){for(let i=0;i<4;i++){const x=i<2?-1.21:1.21,z=i%2?-1.34:1.34;a.wheels[i]=clamp(ground(a.x+x,a.z+z)-a.y-a.pitch*z-a.roll*x,DROOP,BUMP)}}
 export function restore(m,cars,w){
  for(const row of m.cars){
   const a=cars.find(c=>c.i===row[0]);if(!a)continue

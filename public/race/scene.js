@@ -1,5 +1,5 @@
 import * as T from './three.js'
-import {road,angle,base,hill,ground,closed as walled,ponds,soak,depth,stage,track,finish,useTrack} from "./physics.mjs"
+import {road,angle,base,hill,ground,surface as footing,gearTop,DROOP,closed as walled,ponds,soak,depth,stage,track,finish,useTrack} from "./physics.mjs"
 import {icons,itemColours} from "./icons.js"
 import {load,upgrade} from "./assets.js"
 const $=s=>document.querySelector(s),canvas=$('canvas')
@@ -27,7 +27,7 @@ const air=new T.HemisphereLight(0xe9dceb,0xb36d56,.5)
 scene.add(sun,sun.target,air)
 sun.castShadow=true
 Object.assign(sun.shadow.camera,{left:-34,right:34,bottom:-34,top:34,near:1,far:170})
-sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0009;sun.shadow.normalBias=.09
+sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0006;sun.shadow.normalBias=.035
 function tex(w,h,fn){
  const b=document.createElement('canvas');b.width=w;b.height=h
  fn(b.getContext('2d'),w,h)
@@ -188,19 +188,27 @@ function carMaterial(){
 const steel=lit({vertexColors:true,roughness:.62,metalness:.55}),bodyMat=steel,grit=steel
 
 const lens=unitSphere,tailLamp=basic({color:0xff2438})
-const blob=basic({map:soot,color:0x1a0a05,transparent:true,opacity:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})
+// Shade under a car: a soft pool below the floor and a dark, tight patch at each tyre. It lies on the
+// ground, not on the car, so it opens up and fades as soon as a wheel leaves the dirt.
+const blob=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,uniforms:{gap:{value:new T.Vector4()},lift:{value:0},dark:{value:.8}},
+ vertexShader:'varying vec2 q;void main(){q=position.xy*vec2(4.4,6.2);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`varying vec2 q;uniform vec4 gap;uniform float lift,dark;
+ float tyre(vec2 c,float g){vec2 d=(q-c)/vec2(.27+g*.5,.42+g*.5);return exp(-dot(d,d)*1.15)*max(0.,1.-g*2.2);}
+ void main(){vec2 b=abs(q)-vec2(.80,1.75);float soft=.55+lift*.8,body=smoothstep(soft,-.35,length(max(b,0.))+min(max(b.x,b.y),0.))*.72/(1.+lift*1.3);
+  float t=max(max(tyre(vec2(-1.21,1.34),gap.x),tyre(vec2(-1.21,-1.34),gap.y)),max(tyre(vec2(1.21,1.34),gap.z),tyre(vec2(1.21,-1.34),gap.w)));
+  gl_FragColor=vec4(.028,.013,.007,(1.-(1.-body)*(1.-t*.92))*dark);}`})
 const headGlow=basic({map:soot,color:0xff2a14,transparent:true,opacity:.22,blending:T.AdditiveBlending,depthWrite:false})
 const tailSpots=[[[.72,.93],[.5,.93]],[[.74,.93],[.6,.93],[.46,.93]],[[.8,1],[.62,1]],[[.78,.92],[.6,.92]],[[.7,.95]]]
 const paints=[[163,18,28],[217,150,15],[15,127,119],[31,63,158],[122,62,34]].map(c=>new T.Color().setRGB(...c.map(v=>v/255),T.SRGBColorSpace))
 function buggy(i){
  const root=group(),body=group(root),wheels=[],skin=carMaterial()
- const contact=mesh(root,panel,blob.clone(),0,.04,0,false);contact.rotation.x=-PI/2;contact.scale.set(3.7,5.3,1);contact.receiveShadow=false
+ const contact=mesh(scene,panel,blob.clone(),0,.04,0,false);contact.scale.set(4.4,6.2,1);contact.receiveShadow=false;contact.renderOrder=1;contact.visible=false
  const shell=mesh(body,kit.models['car'+i],skin)
  for(const s of [-1,1])for(const f of [-1,1]){
   const w=group(root);w.position.set(s*1.21,.56,f*1.34);const t=mesh(w,kit.models[i?'wheelL':'wheel'],skin);if(s<0)t.rotation.y=PI;wheels.push(w)
  }
  for(const [x,y] of tailSpots[i])for(const s of [-1,1]){const g=mesh(body,panel,headGlow,s*x,y,2.36,false);g.scale.set(.34,.34,1);g.receiveShadow=false}
- return {model:i,slot:-1,root,body,wheels,contact,skin,shell,lean:0,dive:0,lv:0,dv:0,pv:0,pvx:0}
+ return {model:i,slot:-1,root,body,wheels,contact,skin,shell,lean:0,dive:0,lv:0,dv:0,pv:0,pvx:0,turned:[0,0,0,0]}
 }
 const racers=[0,1,2,3,4].map(buggy)
 const dust=Array.from({length:180},()=>({position:V(),visible:false}))
@@ -450,9 +458,8 @@ function section(id){
  chunks.set(id,{start,p})
  const floor=surface(64,64,(i,j)=>{
   const z=start+64-j,q=i-32,x=q*(abs(q)<=11?1:1+(abs(q)-11)*.105)
-  const berm=.34*exp(-pow((abs(x)-9.6)/1.1,2))*(.6+.4*sin(z*.31+x))
   const light=1-.10*clamp((abs(x)-7)/3,0,1)+.03*sin(z*.63+x)
-  return [road(z)+x,ground(x,z)+berm-.036+(abs(x)>12?.25*sin(x*.31+z*.17)+.2*sin(z*.23-x*.4):0),-z,x,z,light]
+  return [road(z)+x,ground(x,z)-.036+(abs(x)>12?.25*sin(x*.31+z*.17)+.2*sin(z*.23-x*.4):0),-z,x,z,light]
  })
  {const at=floor.attributes.uv,d=new Float32Array(at.count);for(let i=0;i<d.length;i++)d[i]=clamp((soak(at.getX(i),at.getY(i))+.75)/.75,0,1);floor.setAttribute('damp',new T.BufferAttribute(d,1))}
  mesh(p,floor,earth,0,0,0,false)
@@ -1005,7 +1012,7 @@ function effects(dt){
  smokeGeo.instanceCount=count;centers.needsUpdate=spin.needsUpdate=true
 }
 
-let cursor=0,puff=0,cars=[],me,camY=null,camX=null,camHeading=null,camFov=60,camYaw=0,camRoll=0,blur=0,redness=0
+let cursor=0,puff=0,cars=[],me,camY=null,camX=null,camHeading=null,camFov=60,camVy=0,hang=0,beside=0,rough=0,camYaw=0,camRoll=0,blur=0,redness=0
 // Views: 0 chase, 1 bonnet, 2 road only, 3 driver's seat.
 export const views=['Chase','Bonnet','Road','Cockpit']
 let view=0,hands=0,headY=null,nod=0
@@ -1034,15 +1041,15 @@ function gauges(a,t){
  c.fillStyle='#20262c';c.fillRect(350,160,132,20);c.fillStyle=a.health<.4?'#ff4433':'#48e08a';c.fillRect(350,160,132*a.health,20)
  c.fillStyle='#8c97a3';c.fillText(track.name.toUpperCase(),256,196);cabin.face.needsUpdate=true
 }
-let world=null,surge=0,lastV=0
+let world=null,surge=0,lastV=0;const strokes=[]
 export function resetView(){
- surge=0
+ surge=hang=beside=rough=camVy=0
  gloom=0;strike=0;bolt.visible=false;twisters.forEach(g=>g.visible=false);waves.forEach(m=>{m.age=9;m.visible=false});fire.clear();soots.clear();chunks_.clear();flotsam.visible=false;for(const l of loose.splice(0))scene.remove(l.g);mist.clear();drops.length=0;film=wipe=0;leaves.forEach(l=>l.p.z=1e6);spray.clear();drip.clear();rings.forEach(g=>g.z=-1);shake=0;stream(0,true);shots.forEach(m=>m.visible=false);mines.forEach(m=>m.visible=false)
  headY=camX=camY=camHeading=null;nod=camYaw=camRoll=blur=redness=0
  dust.forEach(p=>p.visible=false)
  racers.forEach(r=>{r.root.visible=false;r.lean=r.dive=r.lv=r.dv=0;r.pv=r.pvx=0})
 }
-const pivot=new T.Euler(),hub=V()
+const pivot=new T.Euler(),hub=V(),up3=V(),fwd3=V(),side3=V(),scale3=V(4.4,6.2,1)
 const follow=(from,to,k,dt)=>from==null?to:from+(to-from)*(1-exp(-k*dt))
 export function draw(t,dt,states,id,menu=false,w=null){
  cars=states;me=cars.find(a=>a.id===id)||cars[0]
@@ -1055,33 +1062,40 @@ export function draw(t,dt,states,id,menu=false,w=null){
   // Only the stretch around the cars needs to cast shadows.
   const near=c.start<z+42;if(c.near!==near){c.near=near;c.casters??=c.p.children.filter(o=>o.castShadow);for(const o of c.casters)o.castShadow=near}
  }
- racers.forEach(r=>r.root.visible=false)
+ racers.forEach(r=>r.root.visible=r.contact.visible=false)
  for(let a of cars){
   const r=racerOf(a),{root,body,wheels}=r,d=a.z,rise=max(0,a.y-ground(a.x,d))
   root.visible=d>z-(view===3?70:6.5)&&d<z+160
-  // Weight shift: the shell rolls away from corners, squats on power and dives on impact.
+  // The suspension carries the real weight shift. The shell adds a little give in its own mounts.
   const side=clamp((a.vx-r.pvx)/step,-40,40),push=clamp((a.v-r.pv)/step,-40,30);r.pvx=a.vx;r.pv=a.v
-  r.lv+=((side*.0052+a.turn*.035-r.lean)*95-r.lv*9)*step;r.lean=clamp(r.lean+r.lv*step,-.17,.17)
-  r.dv+=((push*.0034-a.land*.05-r.dive)*110-r.dv*9)*step;r.dive=clamp(r.dive+r.dv*step,-.10,.11)
+  r.lv+=((side*.0016+a.turn*.012-r.lean)*95-r.lv*11)*step;r.lean=clamp(r.lean+r.lv*step,-.17,.17)
+  r.dv+=((push*.0012-a.land*.03-r.dive)*110-r.dv*11)*step;r.dive=clamp(r.dive+r.dv*step,-.10,.11)
   // A rival tumbling right in front of the lens would hide the race.
   if(a!==me&&!menu&&Math.hypot(road(d)+a.x-cam.position.x,a.y+1-cam.position.y,d+cam.position.z)<(a.grounded===false?4.6:2.6))root.visible=false
   if(!root.visible)continue
   if(a.ghost>.4&&t*11%1>.55){root.visible=false;continue}
-  root.position.set(road(d)+a.x,a.y+.018,-d)
+  root.position.set(road(d)+a.x,a.y-.043,-d)
   root.rotation.order='YXZ'
   root.rotation.set(a.pitch+(a.loop||0),-angle(d)-a.yaw,a.roll+a.flip)
   // Tumbling turns about the middle of the car, not the road beneath it.
   if(a.flip||a.loop){pivot.set(a.pitch,-angle(d)-a.yaw,a.roll,'YXZ');root.position.add(hub.set(0,.95,0).applyEuler(pivot)).sub(hub.set(0,.95,0).applyEuler(root.rotation))}
   if(!a.wreck&&r.lost)r.lost=null
   body.rotation.z=r.lean;body.rotation.x=r.dive+.004*sin(t*41+a.i)*min(1,a.v/20)
-  body.position.y=-a.land*.09+.012*sin(d*1.9)*min(1,a.v/15)
+  body.position.y=-a.land*.05
+  // Wheels turn with the road while they grip. They lock under braking, and run at engine speed when
+  // they spin up off the line, hang out in a drift or leave the ground.
+  const drive=(a.rpm||0)*gearTop(a.car??0,a.gear||0),wheel=i=>{const free=a.wheels[i]<=DROOP+.01,back=i%2===1;return free?back?drive:a.v*.96:back&&(a.drift||a.v<14&&a.throttle)?max(a.v,drive*.9):a.ax<-13&&a.v>4?a.v*.45:a.v}
   wheels.forEach((g,i)=>{
    g.visible=!r.lost?.includes(i)
-   g.rotation.order='YXZ';g.rotation.x=-d/.55
+   g.rotation.order='YXZ';g.rotation.x=r.turned[i]=(r.turned[i]-wheel(i)*step/.55)%(PI*2)
    g.rotation.y=i%2?0:clamp(-a.turn*.42+a.yaw*.7,-.6,.6)
    g.position.y=.56+a.wheels[i]
   })
-  r.contact.position.y=.05-rise;r.contact.material.opacity=.8/(1+rise*1.4)
+  {const c=r.contact,u=c.material.uniforms,cs=cos(angle(d)+a.yaw),sn=sin(angle(d)+a.yaw),h=i=>{const lx=i<2?-1.21:1.21,lz=i%2?-1.34:1.34;return ground(a.x+lx,d+lz)},g0=h(0),g1=h(1),g2=h(2),g3=h(3),mid=(g0+g1+g2+g3)/4
+   // The patch lies in the plane of the four points under the wheels.
+   const gx=(g2+g3-g0-g1)/4.84,gz=(g0+g2-g1-g3)/5.36,k=rise<6&&!a.wreck
+   c.visible=rise<6;up3.set(-gx,1,gz).normalize();fwd3.set(sn,gx*sn+gz*cs,-cs).normalize();side3.crossVectors(fwd3,up3).normalize();c.matrixAutoUpdate=false;c.matrix.makeBasis(side3,fwd3,up3).scale(scale3);c.matrix.setPosition(road(d)+a.x,mid-.012,-d);c.matrixWorldNeedsUpdate=true
+   const off=i=>k?max(0,a.y+a.pitch*(i%2?-1.34:1.34)+a.roll*(i<2?-1.21:1.21)+a.wheels[i]-h(i)):1;u.gap.value.set(off(0),off(1),off(2),off(3));u.lift.value=max(0,rise-.05);u.dark.value=look.stars?.6:.86}
   r.skin.userData.hurt.value=follow(r.skin.userData.hurt.value,a.wreck?1:(1-a.health)*.6,6,step)
   const bang=a.shift>.04&&a.change>0&&a.v>20&&!a.power;for(let jet of r.jets){jet.visible=!!a.power||bang&&Math.random()>.3;jet.material.color.copy(bang?popFlame:blueFlame);const n=bang?.4+.5*Math.random():1;jet.scale.set(n+.1,(.75+.4*Math.random())*n,n+.1)}
  }
@@ -1090,17 +1104,27 @@ export function draw(t,dt,states,id,menu=false,w=null){
  if(w!==world){world=w;if(w)furnish(w);props.visible=!!w}
  cars.forEach((a,i)=>pushers[i]?.set(road(a.z)+a.x,-a.z,a.y-ground(a.x,a.z)<.6?1:0));for(let i=cars.length;i<5;i++)pushers[i].z=0
  flutter(t);weather(t,dt,w);battle(t,dt,w);effects(dt)
- const portrait=cam.aspect<1,quick=clamp(me.v/60,0,1.2)
- camX=follow(camX,me.x,7,dt);camY=follow(camY,me.y,me.grounded===false?5:11,dt);camHeading=follow(camHeading,heading,7,dt)
- camYaw=follow(camYaw,clamp(me.wreck||me.spin?0:me.yaw,-.4,.4)*.5,3.5,dt);camRoll=follow(camRoll,-me.vx*.0040-me.turn*.006,5,dt)
+ const portrait=cam.aspect<1,quick=clamp(me.v/60,0,1.25),flying=me.grounded===false&&!menu
+ // The camera is a weight on a spring. It is left behind when the car darts, sinks after it on a
+ // landing and floats up over a crest, so the car moves in the frame instead of being nailed to it.
+ camX=follow(camX,me.x,me.drift?4.2:5.2,dt);camHeading=follow(camHeading,heading,6.5,dt)
+ if(camY==null||abs(camY-me.y)>9){camY=me.y;camVy=0}
+ for(let left=min(dt,.1);left>1e-5;left-=.008){const h=min(left,.008);camVy+=((me.y-camY)*(flying?26:105)-(camVy-(flying?.55:.35)*me.vy)*(flying?7:15))*h;camY+=camVy*h}
+ if(dt>0&&!flying)camY=clamp(camY,me.y-.85,me.y+1.1)
+ camYaw=follow(camYaw,clamp(me.wreck||me.spin?0:me.yaw,-.4,.4)*(me.drift?.62:.45),3.2,dt);camRoll=follow(camRoll,-me.vx*.0034-me.turn*.007-(me.roll||0)*.10,5,dt)
   // The car pulls away from the camera under power and falls back into it on a gear change.
- surge=follow(surge,menu?0:clamp((me.v-lastV)/step*.075,-.7,1.1)+(me.power?.55:0),3.6,dt);lastV=me.v
- const slope=clamp((hill(z+9)-hill(z-9))/18,-.12,.16),dist=(portrait?8.4:6.9)+quick*1.1+surge,lift=(portrait?4.5:3.05)-.25*quick+.12*me.land
- const h=camHeading+camYaw,bx=sin(h),bz=cos(h),x0=road(z)+camX*.93+me.x*.07
- const high=max(hill(z-dist)+1.15,camY+lift-slope*dist*.9)
- cam.position.set(x0-bx*dist-me.turn*.35,high,-z+bz*dist)
- const far=portrait?13:14
- cam.lookAt(cx+bx*far,camY+(portrait?-.9:.75)+far*slope*.75,-z-bz*far)
+ surge=follow(surge,menu?0:clamp((me.v-lastV)/step*.075,-.8,1.1)+(me.power?.55:0),3.6,dt);lastV=me.v
+ hang=follow(hang,flying?clamp(me.air,0,1.2):0,flying?2.4:4.5,dt)
+ beside=follow(beside,!menu&&cars.some(c=>c!==me&&!c.done&&abs(c.z-me.z)<5.5&&abs(c.x-me.x)<5)?1:0,2,dt)
+ const slope=clamp((hill(z+9)-hill(z-9))/18,-.12,.16),dist=(portrait?8.4:6.9)+quick*.75+surge+hang*1.5+beside*.55,lift=(portrait?4.5:3.05)-.50*quick+hang*.45
+ const h=camHeading+camYaw,bx=sin(h),bz=cos(h),x0=road(z)+camX*.9+me.x*.1
+ let px=x0-bx*dist-me.turn*.35;const pz=z-bz*dist,room=(walled(pz)?7.6:11.5)
+ // Never inside a cliff, never under the ground.
+ px=road(pz)+clamp(px-road(pz),-room,room)
+ const high=max(ground(clamp(px-road(pz),-12,12),pz)+1.1,camY+lift-slope*dist*.9)
+ cam.position.set(px,high,-pz)
+ const far=portrait?13:14,ax=road(z)+me.x*.62+camX*.38
+ cam.lookAt(ax+bx*far,camY+(portrait?-.9:.75)+far*slope*.75-hang*1.1,-z-bz*far)
  cam.rotateZ(camRoll)
  // The other views ride on the car itself, with the head absorbing part of every bump.
  const own=racerOf(me),seat=!menu&&view&&!me.wreck&&!me.lift&&!me.trick&&!me.loop&&!me.flip?view:0
@@ -1127,8 +1151,8 @@ own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
  }
  if(seat===3){const map=Q.rear?cabin.back.texture:cabin.still;if(cabin.glassy.material.map!==map){cabin.glassy.material.map=map;cabin.glassy.material.needsUpdate=true}}
  cam.near=seat===3?.05:.2
- camFov=follow(camFov,(seat?seat===3?(portrait?64:62):portrait?72:60:portrait?63:52)+quick*(seat===3?5:12)+(me.power?seat===3?6:10:0)+(me.draft>.2?5*min(1,me.draft):0),me.power?7:4,dt)
- blur=follow(blur,menu?0:clamp((me.v-30)/36,0,1)*.62+(me.power?.5:0),5,dt)
+ camFov=follow(camFov,(seat?seat===3?(portrait?64:62):portrait?72:60:portrait?63:52)+(seat===3?6*quick:4*quick+11*quick*quick)+(me.power?seat===3?6:10:0)+(me.draft>.2?5*min(1,me.draft):0),me.power?7:4,dt)
+ blur=follow(blur,menu?0:clamp((me.v-26)/34,0,1.1)**1.3*.62+(me.power?.5:0),5,dt)
  redness=follow(redness,menu?0:me.burn>0||me.health<.3?1:0,6,dt)
  if(menu){
   const a=.55+sin(t*.16)*.22
@@ -1137,8 +1161,9 @@ own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
   camFov=portrait?56:45
  }
  if(look.beam){const g=heading+me.yaw;beamLight.position.set(cx,me.y+2,-z-1.5);beamLight.target.position.set(cx+Math.tan(clamp(g,-1.2,1.2))*20,me.y+.4,-z-21)}
- const rumble=menu?0:quick*quick*.011*(me.grounded===false?.2:1)
- if(rumble){cam.position.x+=rumble*sin(t*37);cam.position.y+=rumble*sin(t*53+1)}
+ // The lens shivers with what the wheels are really doing: smooth in the air, busy on rough ground.
+ {let work=0;if(!menu&&dt>0)for(let i=0;i<4;i++){work+=abs(me.wheels[i]-(strokes[i]??me.wheels[i]))/step;strokes[i]=me.wheels[i]}
+  rough=follow(rough,flying||menu?0:min(1.6,work*.22),9,dt);const k=(.003+.0065*rough)*quick*(seat?.6:1);if(k){cam.position.x+=k*sin(t*37);cam.position.y+=k*1.3*sin(t*53+1);cam.rotateZ(k*.10*sin(t*29))}}
  if(shake>.01){shake*=exp(-6*dt);cam.position.x+=rnd(.3)*shake;cam.position.y+=rnd(.22)*shake;cam.rotateZ(rnd(.022)*shake)}
  cam.fov=camFov;cam.updateProjectionMatrix()
  sky.position.copy(cam.position);horizon.position.copy(cam.position);horizon.position.y+=30
