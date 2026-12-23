@@ -134,6 +134,8 @@ function home(){hangup();show('home')}
 $('#leave').onclick=home
 document.querySelectorAll('.back').forEach(el=>el.onclick=home)
 $('#friends').onclick=()=>{status("Host stays online. Direct connections may reveal your IP to other drivers.");show('multi')}
+// A frame from a host is only used when every number in it is a number.
+const num=Number.isFinite,sane=m=>num(m.t)&&['cars','shots','mines','winds','used','gone'].every(k=>Array.isArray(m[k])&&m[k].length<300&&m[k].flat().every(num))&&Array.isArray(m.events)&&m.events.length<400&&m.events.every(e=>typeof e?.k==='string'&&num(e.x)&&num(e.y)&&num(e.z))
 function events(m){
  if(m.type==='error'){hangup();show('multi');status(m.message);return}
  if(m.type==='notice')toast(m.message)
@@ -154,7 +156,7 @@ function events(m){
   set('#waiting',room.host?roster.length<2?'Waiting for a friend. Keep this tab open.':'Everyone is ready. Keep this tab open.':'Waiting for the host to start.')
  }
  if(m.type==='start')launch(m.cars,room.id,m.track)
- if(m.type==='frame'&&screen==='race'){
+ if(m.type==='frame'&&screen==='race'&&sane(m)){
   elapsed=world.now=m.t;{const t=performance.now();beat+=(t-latest-beat)*.1;latest=t};restore(m,cars,world)
  }
  if(m.type==='results')result(m.cars)
