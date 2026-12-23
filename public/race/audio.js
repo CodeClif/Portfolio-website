@@ -62,7 +62,7 @@ export function unlock(){
 export function toggle(){muted=!muted;try{localStorage.setItem('redline.quiet',muted?'1':'0')}catch{};if(out)out.gain.setTargetAtTime(muted?0:.9*duck,ctx.currentTime,.05);return muted}
 // Lower the engine while friends are talking.
 export function talking(on){duck=on?.4:1;if(out&&!muted)out.gain.setTargetAtTime(.9*duck,ctx.currentTime,.1)}
-let boost=0,held=0,landed=0,shifted=0,clock=0,rough=0
+const strokes=[];let thud=0,boost=0,held=0,landed=0,shifted=0,clock=0,rough=0
 function silence(){
  const t=ctx.currentTime;if(own)own.sum.gain.setTargetAtTime(0,t,.06);for(const r of rivals.values())r.v.sum.gain.setTargetAtTime(0,t,.06)
  for(const k in layer)layer[k].g.gain.setTargetAtTime(0,t,.06);bus.echo.gain.setTargetAtTime(0,t,.1);boost=0
@@ -116,12 +116,19 @@ export function drive(a,racing,scene={}){
  if(a.shift>0&&!shifted){const up=a.change>0;hiss(t,.05,up?1500:900,200,.13);tone(t,.07,up?120:95,48,.26,'triangle');if(up&&x>.8)pop(a.power?.75:.42,a.power?3:1+Math.round(random()))}shifted=a.shift>0
  if(a.land>landed+.15){const f=clamp(a.land,.3,1);tone(t,.26,78,34,.75*f);hiss(t,.22,900,120,.5*f);hiss(t+.03,.3,4200,1400,.13*f,'bandpass')}landed=a.land
  const down=a.grounded!==false&&!a.wreck,s=a.v/70
- set(layer.dirt.g.gain,down?min(.2,s*.25)*(inside?.7:1):.0);set(layer.dirt.s.playbackRate,.55+s*.95);set(layer.dirt.b.frequency,1000+s*3400)
- set(layer.slide.g.gain,down?(a.drift||a.spin?.62:min(.22,abs(a.vx)*.018)):0,.07);set(layer.slide.s.playbackRate,.8+s*.6)
+ // Chassis: a knock when a wheel is driven hard into its stop, stones off the floor, a loose panel
+ // that rattles once the car is badly hurt.
+ let knock=0;for(let i=0;i<4;i++){const w=a.wheels[i],q=strokes[i]??w;if(w>.10&&w-q>.035)knock=max(knock,(w-q)*7);strokes[i]=w}
+ if(down&&knock&&t-thud>.09){thud=t;const f=clamp(knock,.15,1);tone(t,.10,118+random()*30,52,.34*f,'triangle');hiss(t,.05,1500,240,.16*f)}
+ const loose=clamp((abs(a.x)-4.6)/2.6,0,1)*(a.wet>.02?0:1)
+ if(down&&a.v>12&&random()<s*(.05+.22*loose)){const f=1500+random()*3400;tone(t+random()*.02,.022,f,f*.8,.030+random()*.045,'triangle')}
+ if(down&&a.health<.45&&random()<s*.10)hiss(t,.035,3600,1700,.10*(1-a.health),'bandpass')
+ set(layer.dirt.g.gain,down?min(.2,s*.25)*(1+.55*loose)*(a.wet>.02?.4:1)*(inside?.7:1):.0);set(layer.dirt.s.playbackRate,.55+s*.95);set(layer.dirt.b.frequency,(1000+s*3400)*(1-.35*loose))
+ set(layer.slide.g.gain,down?(a.drift||a.spin?.62:min(.40,max(0,abs(a.ay??a.vx*2)-9)*.024+(a.ax<-12?.16:0))):0,.07);set(layer.slide.s.playbackRate,.8+s*.6)
  set(layer.wind.g.gain,min(.18,s*s*.15)*(inside?.6:1)+(windy?.07:0));set(layer.wind.b.frequency,(windy?520:300)+s*900)
  // The tornado is felt before it is seen: a low roar with a howl on top.
  const reach=twisters.reduce((m,s)=>max(m,1/(1+(abs(s.z-a.z)/34)**1.5)*clamp(s.age*1.4,0,1)*clamp((6.5-s.age)*1.5,0,1)),0)
- set(layer.gale.g.gain,reach*1.5,.2);set(layer.gale.b.frequency,150+420*reach,.2);set(layer.howl.g.gain,reach*.55,.2);set(layer.howl.b.frequency,360+170*sin(now*1.7)+90*sin(now*4.1)+260*reach,.1);set(layer.rain.g.gain,a.storm>0?.3:0,.2)
+ set(layer.gale.g.gain,reach*1.5,.2);set(layer.gale.b.frequency,150+420*reach,.2);set(layer.howl.g.gain,reach*.55,.2);set(layer.howl.b.frequency,360+170*sin(now*1.7)+90*sin(now*4.1)+260*reach,.1);set(layer.rain.g.gain,a.storm>0?.3:a.wet>.02&&down?.26*min(1,s*2):0,.12)
  // Rivals come past with their own engines, placed left or right, rising in pitch as they close in.
  const near=cars.filter(c=>c!==a&&!c.done&&!c.wreck&&abs(c.z-a.z)<90).sort((p,q)=>abs(p.z-a.z)-abs(q.z-a.z)).slice(0,4)
  for(const c of near){
@@ -168,7 +175,7 @@ export function hear(e,me){
  if(e.k==='zap'){hiss(t,.09,9000,3000,.8*v,'highpass');thunder(t+.03,.75*v)}
  if(e.k==='smash'){hiss(t,.4,3000,120,.8*v);tone(t,.4,110,30,.9*v);for(const f of [310,547,905,1460])tone(t,.5,f,f*.9,.12*v)}
  if(e.k==='lift')hiss(t,1.5,300,2400,.45*v,'bandpass')
- if(e.k==='block')tone(t,.45,900,260,.25*v,'triangle')
+ if(e.k==='block'){tone(t,.5,1240,310,.20*v,'sine');tone(t,.38,620,180,.24*v,'triangle');hiss(t,.4,5200,900,.16*v,'bandpass')}
  if(!mine)return
  if(e.k==='pick'){tone(t,.1,520,520,.14,'square');tone(t+.08,.16,780,780,.14,'square')}
  if(e.k==='ram'){tone(t,.35,70,190,.5,'sawtooth');hiss(t,.3,500,2600,.25,'bandpass')}

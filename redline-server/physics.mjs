@@ -164,7 +164,7 @@ export function surface(x,z){
 // Four independent wheels. Each corner has a spring, a damper that is softer in bump than in
 // rebound, and a rubber stop for the last few centimetres. Driving, braking and cornering forces act
 // at the road while the mass sits above it, which is what makes the car squat, dive and lean.
-const RIDE=.80,k0=a=>(128+22*a.kit[2])*.4489
+const RIVAL=.91,RIDE=.80,k0=a=>(128+22*a.kit[2])*.4489
 export function suspension(a,dt){
  let fy=-G,Tp=0,Tr=0,contact=0,minY=-Infinity,load=0
  const k=128+22*a.kit[2],damp=12+2.3*a.kit[2],hurt=a.wreck?0:clamp((.55-a.health)/.55,0,1),bad=a.spinDir<0?1:3
@@ -259,10 +259,33 @@ function blast(w,cars,x,z,y,radius,power,by){
  }
  for(const h of w.hazards)if(!h.gone&&h.kind==='barrel'&&hypot(h.x-x,h.z-z)<radius&&(h.x!==x||h.z!==z)){h.gone=true;blast(w,cars,h.x,h.z,hill(h.z),6,.42,by)}
 }
+// Five drivers. line: how hard they use the inside of a bend. nerve: pace they carry. push: how close
+// they run to others and how readily they dive for a gap. guard: how much they cover the inside.
+// slip: how often they get it wrong.
+export const drivers=[
+ {line:.75,nerve:.985,push:.6,guard:.3,slip:.4},
+ {line:.80,nerve:1,push:1,guard:.2,slip:.75},
+ {line:1,nerve:.965,push:.25,guard:.25,slip:.12},
+ {line:.95,nerve:1.02,push:.75,guard:.1,slip:1},
+ {line:.70,nerve:.99,push:.45,guard:1,slip:.3}
+]
+// The same answer for everyone, everywhere: a number from 0 to 1 for a driver and a moment.
+const luck=(i,n)=>((Math.imul(n*7919+i*104729+track.finish,1664525)+1013904223>>>0)%9973)/9973
 function think(a,cars,w,time,curve){
- let aim=sin(a.z/48+a.i*1.13)*3.9,fire=false
+ const d=drivers[a.i%5],fast=clamp(a.v/50,.2,1.2)
+ // Read the road ahead: turn in from the outside and clip the inside of the bend.
+ const look=a.v*.85,bend=(angle(a.z+look+9)-angle(a.z+look-9))/18,now=(angle(a.z+9)-angle(a.z-9))/18
+ let aim=clamp(now*230,-3.6,3.6)*d.line-clamp((bend-now)*120,-1.8,1.8)*d.line+sin(a.z/90+a.i*2.1)*1.3+[-2.2,1.5,.1,-1.1,2.6][a.i%5],fire=false,ease=1
+ const twist=max(abs(bend),abs(now))*a.v*a.v
+ if(twist>9)ease=min(ease,1-(twist-9)*.010*(2.05-d.nerve))
+ // Mistakes: now and then a driver turns in late or runs wide for a moment.
+ const beat=Math.floor(a.z/150),r=luck(a.i,beat)
+ if(a.z>200&&r<.10*d.slip&&!a.air){const u=(a.z%150)/150;if(u>.3&&u<.62){aim+=(r*997%1<.5?-1:1)*3.4;ease=min(ease,.93)}}
+ // Shaken by a hit: gather the car up before going again.
+ if(a.spin>.2)ease=.8
+ if(a.health<.35)ease=min(ease,.96+.04*d.push)
  if(w){
-  if(!a.item)for(const b of w.boxes)if(b.z>a.z+4&&b.z<a.z+64&&b.until<time&&b.x*(a.i%2?1:-1)>=0){aim=b.x;break}
+  if(!a.item)for(const b of w.boxes)if(b.z>a.z+4&&b.z<a.z+64&&b.until<time&&abs(b.x-a.x)<3.2+d.push*2.6&&b.x*(a.i%2?1:-1)>=0){aim=b.x;break}
   for(const b of cars)if(b!==a&&!b.done&&!b.wreck){
    const dz=b.z-a.z,dx=abs(b.x-a.x)
    if(a.item===FIRE&&dz>6&&dz<50&&dx<2.4&&sin(time*2.1+a.i*2)>.35)fire=true
@@ -276,15 +299,36 @@ function think(a,cars,w,time,curve){
   if(a.item===RAM&&cars.some(b=>b!==a&&!b.done&&b.z-a.z>2&&b.z-a.z<26))fire=true
   if(a.item===NITRO&&abs(curve)<.002)fire=true
  }
- for(const b of cars)if(b!==a&&b.z>a.z&&b.z-a.z<18&&abs(b.x-a.x)<2.85)aim=b.x+(a.x>b.x?3:-3)
+ // The car ahead: sit in its tow, then pull out to whichever side has more room.
+ let front=null
+ for(const b of cars)if(b!==a&&!b.done&&b.z>a.z&&b.z-a.z<8+22*fast&&abs(b.x-aim)<3&&(!front||b.z<front.z))front=b
+ if(front){
+  const gap=front.z-a.z,gain=a.v-front.v
+  const free=side=>{let room=side*(side>0?6.1-front.x:-6.1-front.x);for(const c of cars)if(c!==a&&c!==front&&!c.done&&abs(c.z-front.z)<9&&(c.x-front.x)*side>0)room=min(room,abs(c.x-front.x)-2.4);return room}
+  if(gap>13&&gain<3&&a.draft>=0&&front.v>30)aim=front.x
+  else{
+   const l=free(-1),g=free(1),side=abs(l-g)<1?(a.x<front.x?-1:1):g>l?1:-1,room=max(l,g)
+   if(room>2.6+1.2*(1-d.push))aim=front.x+side*(3.2+.7*(1-d.push))
+   else if(gap<9)ease=min(ease,front.v>a.v-1?.96:.86+.08*d.push)
+  }
+ }
+ // A rival drawing alongside: guards close the door early, everyone leaves room once it is level.
+ for(const b of cars)if(b!==a&&!b.done&&!b.wreck){
+  const dz=b.z-a.z
+  if(dz<-4.5&&dz>-17&&b.v>a.v-1&&abs(b.x-a.x)<4.6&&!front)aim+=clamp(b.x-aim,-2.4,2.4)*d.guard*.8
+  if(abs(dz)<6.5&&abs(b.x-a.x)<4){const away=a.x>b.x?1:-1,berth=3.5-.45*d.push;if((aim-b.x)*away<berth)aim=b.x+away*berth}
+ }
+ // Water costs speed; careful drivers go round it.
+ if(d.push<.7)for(const q of ponds())if(q.z>a.z-q.rz&&q.z-a.z<44&&abs(q.x-aim)<q.rx+1.4){aim=q.x-Math.sign(q.x)*(q.rx+2);break}
+ aim=clamp(aim,-6.1,6.1)
  if(w)for(const h of [...w.hazards,...w.mines])if(!h.gone&&h.kind!=='pad'&&h.z>a.z&&h.z-a.z<42&&abs(h.x-aim)<2.7)aim=h.x+(h.x>0||h.x>-1&&a.x<h.x?-3.3:3.3)
- return {steer:clamp((aim-a.x)*.28+curve*18,-1,1),boost:a.z>92*a.i&&((time+a.i*2)%11)<1.35,fire,brake:a.air>.25&&a.air<.85&&(Math.round(a.z/200)+a.i)%3===0}
+ if(w)for(const q of w.twisters)if(q.by!==a.id&&q.age>.6&&abs(q.z-a.z)<34){aim=q.x>a.x?-5.4:5.4;ease=min(ease,q.z>a.z?.88:1)}
+ return {steer:clamp((aim-a.x)*.26-a.vx*.035+curve*18,-1,1),ease,boost:a.z>92*a.i*.6&&((time+a.i*2)%11)<1.35&&twist<14,fire,brake:a.air>.25&&a.air<.85&&(Math.round(a.z/200)+a.i)%3===0}
 }
 export function update(cars,controls,time,dt=step,w=null){
  if(w){useTrack(w.track);if(!w.bots)w.bots=new Set(cars.filter(a=>a.bot).map(a=>a.id))}
  // Before the lights: remember how early each driver went for the boost.
  if(time<0){for(const a of cars)a.held=a.bot?[0,.7,0,.5,1.4][a.i]||0:controls[a.id]?.boost?a.held||-time:0;return}
- const people=cars.filter(a=>!a.bot&&!a.done),pace=people.length?people.reduce((s,a)=>s+a.z,0)/people.length:null
  for(const a of cars){
   if(a.done)continue
   const [engine,tyres]=a.kit,car=garage[a.car],grip=tyres+car.grip*.45
@@ -315,7 +359,8 @@ export function update(cars,controls,time,dt=step,w=null){
   if(a.grounded&&!a.wreck){
    const edge=clamp((abs(a.x)-6.5)/1.6,0,1),surf=surface(a.x,a.z)
    // Engine force falls as the gears get taller, the tyres cap it at low speed, and drag sets the top.
-   const top=a.bot?50.4+a.i*.45+(pace===null?0:clamp((pace-a.z)*.06,-6,5.5)):car.top+engine*1.7,set=ratios[a.car],lug=set[set.length-1]
+   // Rivals drive the same cars by the same rules. They are only as quick as their nerve.
+   const top=(car.top+engine*1.7)*(a.bot?drivers[a.i%5].nerve*input.ease*RIVAL:1),set=ratios[a.car],lug=set[set.length-1]
    const force=g=>{const x=min(1.05,a.v/set[g]);return (1.08-.62*(x-.78)**2)/set[g]}
    const cruise=5.6*car.pull*(1+engine*.035),pull=cruise*force(a.gear)/((1.08-.62*(top/lug-.78)**2)/lug),drag=cruise*(a.v/top)**2
    let accel=min(pull*a.throttle,14.2+grip*.5)*(1-(1-a.health)*.12-(a.burn?.3:0))-drag+(a.power?8.8*(1-(a.v/(top*1.75))**2):0)-edge*a.v*.12-a.wet*a.v*.8
@@ -478,6 +523,8 @@ export function update(cars,controls,time,dt=step,w=null){
  for(const s of w.twisters){
   s.age+=dt;s.z+=dt*(s.age<.7?48:92);s.x+=(sin(s.age*2.3+s.n)*5.2-s.x)*dt*2.4
   if(s.age<.5)continue
+  // Its wind is felt well before it arrives, so there is time to steer out of the way.
+  for(const a of cars)if(a.id!==s.by&&!a.done&&!a.wreck&&!a.lift&&!a.ghost){const dz=s.z-a.z,dx=s.x-a.x,d=hypot(dx,dz);if(d<27&&d>5){const f=(1-d/27)**2;a.vx+=(dx/d*7+sin(s.age*5)*4)*f*dt;a.v=max(12,a.v-7*f*dt)}}
   for(const a of cars)if(a.id!==s.by&&abs(a.z-s.z)<7&&abs(a.x-s.x)<6.2&&!guarded(w,a)){
    a.lift=LIFT;a.trick=a.spun=0;a.drift=false;a.charge=0;a.by=s.by;hurt(w,a,.14,s.by);if(a.wreck)a.lift=0;say(w,'lift',a,{by:s.by})
   }
