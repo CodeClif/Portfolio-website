@@ -5,8 +5,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 site="${SITE:-https://clifcode.eth.limo}"
 git clone --quiet --depth=1 --branch site-archive "https://github.com/$GITHUB_REPOSITORY" /tmp/archive
-file="$(ls /tmp/archive/recent/*.car.gz 2>/dev/null | sort | tail -1)"
-file="${file:-$(ls /tmp/archive/kept/*.car.gz | head -1)}"
+file="$(find /tmp/archive -path '*/recent/*.car.gz' | sort | tail -1)"
+file="${file:-$(find /tmp/archive -path '*/kept/*.car.gz' | sort | tail -1)}"
 cid="$(basename "$file" .car.gz | sed 's/.*-//')"
 echo "Expected build: $cid ($(basename "$file"))"
 
