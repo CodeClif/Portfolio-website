@@ -1,6 +1,9 @@
 const serverEndpoint=""
+// Raise this with every release that changes physics.mjs or the messages. Phones on different numbers
+// cannot share a race, so they are told instead of drifting apart.
+export const edition=1
 import {grid,step,update,loadout,carId,newWorld,snapshot,trackId,fingerprint} from './physics.mjs'
-const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',prefix='clif-redline-v1-'
+const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',prefix='clif-redline-v2-'
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('')
 export function valid(s){return s.length===8&&[...s].every(c=>alphabet.includes(c))}
 const clean=p=>({name:String(p?.name||'Driver').trim().slice(0,16)||'Driver',kit:loadout(p?.kit),car:carId(p?.car)})
@@ -58,7 +61,7 @@ export async function connect(invite,profile,emit){
  const timer=setTimeout(()=>fail('Room unreachable. Check the code or try another network.'),22000)
  function roster(){
   clearTimeout(timer);connected=true
-  const m={type:'roster',players,phase,track:course,...(host&&{physics:fingerprint()})}
+  const m={type:'roster',players,phase,track:course,...(host&&{physics:fingerprint(),edition})}
   if(host)all(m);else deliver(m)
   for(const pid of [...incoming.keys()])if(!players.some(p=>p.id===pid))drop(pid)
   if(stream)for(const p of players)if(p.id!==id&&!calls.has(p.id)){
@@ -94,7 +97,7 @@ export async function connect(invite,profile,emit){
   const expiry=setTimeout(()=>{if(!joined)c.close()},17000)
   c.on('open',()=>{
    c.last=performance.now()
-   if(!host){links.set(owner,c);send(c,{type:'join',profile})}
+   if(!host){links.set(owner,c);send(c,{type:'join',profile,edition})}
   })
   c.on('data',m=>{
    if(!m||closed||typeof m!=='object')return
@@ -103,6 +106,7 @@ export async function connect(invite,profile,emit){
    if(budget<0){if(budget<-1400)c.close();return}
    if(host){
     if(!joined&&m.type==='join'){
+     if(m.edition!==edition){send(c,{type:'reject',message:'Different game versions. Both refresh the page, then try again.'});setTimeout(()=>c.close(),700);return}
      if(phase!=='lobby'||players.length>=4||links.has(c.peer)){
       send(c,{type:'reject',message:phase!=='lobby'?'Race in progress. Join after the finish.':'All four slots are full.'})
       setTimeout(()=>c.close(),700);return
@@ -111,6 +115,7 @@ export async function connect(invite,profile,emit){
     }else if(joined&&m.type==='control')control(c.peer,m)
    }else{
     if(m.type==='reject')return fail(String(m.message).slice(0,80))
+    if(m.type==='roster'&&m.edition!==edition)return fail('Different game versions. Both refresh the page, then try again.')
     if(m.type==='roster'&&Array.isArray(m.players)&&m.players.length<=4&&m.players.some(p=>p.id===id)){
      joined=true;link.physics=String(m.physics||'?').slice(0,8);phase=m.phase;course=trackId(m.track);players=m.players.map(p=>({id:p.id,...clean(p)}));roster()
     }
