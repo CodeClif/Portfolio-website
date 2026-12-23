@@ -286,6 +286,8 @@ function play(dt,now){
    carry=Math.min(.1,carry+dt)
    while(carry>=step){if(!mine.wreck)update([mine],{[me]:held},elapsed);carry-=step}
   }
+  // Nothing a host sends may leave my car without a place in the world.
+  if(mine&&!Number.isFinite(mine.x+mine.y+mine.v+mine.vx+mine.yaw+mine.hang+mine.roll+mine.pitch))for(const k in mine)if(typeof mine[k]==='number'&&!Number.isFinite(mine[k]))mine[k]=mine.goal?.[k]??0
   const ahead=Math.min(.35,(now-latest)/1000)
   for(let a of cars)if(a.goal){
    const rate=a===mine&&!mine.wreck&&!mine.done?5:22,ease=1-Math.exp(-dt*rate)
