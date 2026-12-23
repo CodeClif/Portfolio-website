@@ -43,4 +43,4 @@ git "${auth[@]}" push --quiet --force-with-lease="refs/heads/$branch:$base" orig
 git clone --quiet --depth=1 --branch "$branch" "$remote" "$work/check"
 gunzip -c "$work/check/$file" | cmp - "$car"
 echo "Saved and read back: $file"
-(cd "$work/check" && ls -l recent kept)
+(cd "$work/check" && find . -name "*.car.gz" -printf "%P %s bytes\n" | sort)

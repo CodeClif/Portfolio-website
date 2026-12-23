@@ -50,21 +50,3 @@ jobs:
           name: production
           path: /tmp/production
           retention-days: 7
-
-  # One time only, removed again before merging.
-  preserve-production:
-    needs: backup
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: production
-          path: /tmp/production
-      - env:
-          PUSH_TOKEN: ${{ github.token }}
-        run: bash afterlife/publisher/keep.sh always "/tmp/production/production-before-afterlife-$PRODUCTION_CID.car" "$PRODUCTION_CID" before-afterlife-20261222
