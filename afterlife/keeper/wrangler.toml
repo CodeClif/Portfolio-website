@@ -1,0 +1,11 @@
+name = "clifcode-keeper"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["43 */12 * * *"]
+
+# Create with: npx wrangler kv namespace create KEEPER
+[[kv_namespaces]]
+binding = "KEEPER"
+id = "REPLACE_WITH_NAMESPACE_ID"

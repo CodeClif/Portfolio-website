@@ -1,7 +1,11 @@
 name: Refresh IPNS record
 
-# IPNS records fade from the IPFS network if nobody re-announces them, so
-# re-sign the current value every day even when the site hasn't changed.
+# The IPFS network forgets an address record after about 48 hours, so send it out again every day.
+# This only passes on the record that already exists. The key is used only if that record is
+# getting old or the router turns it down.
+#
+# GitHub switches this schedule off after 60 days without activity in the repo. That is not worked
+# around here; see afterlife/RECOVERY.md.
 on:
   schedule:
     - cron: '17 6 * * *'
@@ -10,32 +14,36 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ipns-refresh
+  cancel-in-progress: false
+
 jobs:
-  refresh-ipns:
+  address:
     runs-on: ubuntu-latest
-    env:
-      HAS_W3NAME_KEY: ${{ secrets.W3NAME_KEY != '' }}
+    permissions:
+      contents: write # to save the signed record on the ipns-record branch
+    # Shared with ipfs.yml, so a deploy and a refresh take turns.
+    concurrency:
+      group: ipns-record
+      cancel-in-progress: false
     steps:
       - name: Checkout
-        if: env.HAS_W3NAME_KEY == 'true'
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node
-        if: env.HAS_W3NAME_KEY == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 'lts/*'
 
-      - name: Install dependencies
-        if: env.HAS_W3NAME_KEY == 'true'
-        run: npm install
+      - name: Install the publisher
+        run: npm ci --ignore-scripts --prefix afterlife/publisher
 
-      - name: Republish IPNS record
-        if: env.HAS_W3NAME_KEY == 'true'
+      - name: Send the record out again
         env:
+          IPNS_NAME: k51qzi5uqu5dimnnsv1csg1hc9ivjmsxpd47fu5l86lbrmpp90k4ua67o48wt9
           W3NAME_KEY: ${{ secrets.W3NAME_KEY }}
-        run: node scripts/ipns.mjs republish
-
-      - name: IPNS not configured
-        if: env.HAS_W3NAME_KEY != 'true'
-        run: echo "::notice::W3NAME_KEY secret not set; nothing to refresh."
+          PUSH_TOKEN: ${{ github.token }}
+        run: bash afterlife/publisher/address.sh refresh

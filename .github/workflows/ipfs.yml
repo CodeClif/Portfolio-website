@@ -9,17 +9,24 @@ on:
 permissions:
   contents: read
 
+# Order matters, and each job runs only if the one before it worked:
+#   build -> preserve (save the built site) -> address (move clifcode.eth) -> cleanup (drop old builds)
+# So nothing is deleted until the new build is saved and live.
+#
 # One deploy at a time: two uploads at once would not fit in Pinata's free plan.
 concurrency:
   group: ipfs
   cancel-in-progress: false
 
 jobs:
-  build-ipfs:
+  build:
     runs-on: ubuntu-latest
     env:
-      # Only a true/false flag, so the key itself is never exposed to other steps.
+      # Only a true/false flag, so the key itself is never exposed to this job.
       HAS_W3NAME_KEY: ${{ secrets.W3NAME_KEY != '' }}
+    outputs:
+      cid: ${{ steps.pinata.outputs.cid_v1 }}
+      has_key: ${{ env.HAS_W3NAME_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -101,24 +108,100 @@ jobs:
           echo "=== New build on Pinata gateway ==="
           curl -sSIL --max-time 30 "https://gateway.pinata.cloud/ipfs/$CID_V1/" | sed -n '1,20p' || true
 
-          echo "=== ENS gateway (shows the previous build until the IPNS step below runs and eth.limo's 5-minute cache expires) ==="
+          echo "=== ENS gateway (shows the previous build until the address job runs and eth.limo's 5-minute cache expires) ==="
           curl -sSIL --max-time 30 "https://clifcode.eth.limo/" | sed -n '1,25p' || true
 
-      - name: Point IPNS name at new build
-        if: env.HAS_W3NAME_KEY == 'true'
+      - name: Pack the built site into one portable file
         env:
-          W3NAME_KEY: ${{ secrets.W3NAME_KEY }}
-        run: node scripts/ipns.mjs publish "${{ steps.pinata.outputs.cid_v1 }}"
+          CID: ${{ steps.pinata.outputs.cid_v1 }}
+        run: |
+          npm ci --ignore-scripts --prefix afterlife/publisher
+          mkdir -p /tmp/keep
+          node afterlife/publisher/archive.mjs dist /tmp/keep/site.car "$CID"
 
-      # Pinata's free plan allows 500 files and one build (with the 3D world) is over 200, so only
-      # the newest is kept. That leaves room to upload the next one beside it. Runs only after the
-      # IPNS name points at the new build.
+      - name: Hand the packed site to the next job
+        uses: actions/upload-artifact@v7
+        with:
+          name: keep
+          path: /tmp/keep
+          retention-days: 7
+
+      - name: IPNS not configured
+        if: env.HAS_W3NAME_KEY != 'true'
+        run: echo "::notice::W3NAME_KEY secret not set; the address was not moved. Update the ENS content hash manually with the ENS_CONTENT value above."
+
+  # May write to the repo, so it installs no packages and sees no secrets.
+  preserve:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Collect the packed site
+        uses: actions/download-artifact@v8
+        with:
+          name: keep
+          path: /tmp/keep
+
+      # Keeps the newest three. Anything under kept/ on that branch is never removed.
+      - name: Save it on the site-archive branch and read it back
+        env:
+          PUSH_TOKEN: ${{ github.token }}
+          CID: ${{ needs.build.outputs.cid }}
+        run: bash afterlife/publisher/keep.sh recent /tmp/keep/site.car "$CID"
+
+  # The only job in this workflow that sees the secret key. It installs just the publisher's locked
+  # packages, without running their install scripts.
+  address:
+    needs: [build, preserve]
+    if: needs.build.outputs.has_key == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to save the signed record on the ipns-record branch
+    # Shared with ipns-refresh.yml, so a deploy and a refresh take turns. Each workflow has at most
+    # one job here at a time, so neither can push the other out of the queue.
+    concurrency:
+      group: ipns-record
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Install the publisher
+        run: npm ci --ignore-scripts --prefix afterlife/publisher
+
+      - name: Point clifcode.eth at the new build
+        env:
+          IPNS_NAME: k51qzi5uqu5dimnnsv1csg1hc9ivjmsxpd47fu5l86lbrmpp90k4ua67o48wt9
+          W3NAME_KEY: ${{ secrets.W3NAME_KEY }}
+          PUSH_TOKEN: ${{ github.token }}
+          CID: ${{ needs.build.outputs.cid }}
+        run: bash afterlife/publisher/address.sh deploy "$CID"
+
+  # Pinata's free plan allows 500 files and one build (with the 3D world) is over 200, so only the
+  # newest is kept there. The last three stay on the site-archive branch.
+  cleanup:
+    needs: [build, address]
+    runs-on: ubuntu-latest
+    steps:
       - name: Remove old builds from Pinata
-        if: env.HAS_W3NAME_KEY == 'true'
         env:
           PINATA_JWT: ${{ secrets.PINATA_JWT }}
-          NEW_CID: ${{ steps.pinata.outputs.cid_v1 }}
+          NEW_CID: ${{ needs.build.outputs.cid }}
         run: |
+          npm install --no-save pinata
           node <<'NODE'
           const { PinataSDK } = require('pinata');
           const pinata = new PinataSDK({ pinataJwt: process.env.PINATA_JWT });
@@ -135,7 +218,3 @@ jobs:
             console.log(`::warning::Could not remove old builds from Pinata: ${error?.message || error}`);
           });
           NODE
-
-      - name: IPNS not configured
-        if: env.HAS_W3NAME_KEY != 'true'
-        run: echo "::notice::W3NAME_KEY secret not set; skipped IPNS publish. Update the ENS content hash manually with the ENS_CONTENT value above."
