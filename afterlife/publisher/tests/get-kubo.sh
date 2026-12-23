@@ -9,13 +9,14 @@ version="$(cut -d_ -f2 <<<"$file")"
 sha512sum -c "$file.sha512"
 tar xzf "$file"
 sudo install kubo/ipfs /usr/local/bin/ipfs
-ipfs init >/dev/null
+ipfs init >/dev/null 2>&1
 # Ask the peer-to-peer network itself (DHT), not any company's router.
 ipfs config Routing.Type dhtclient
 nohup ipfs daemon >/tmp/ipfs.log 2>&1 &
 for _ in $(seq 60); do
-  peers="$(ipfs swarm peers 2>/dev/null | wc -l)"
+  peers="$( (ipfs swarm peers 2>/dev/null || true) | wc -l)"
   [ "$peers" -ge 15 ] && break
   sleep 2
 done
 echo "Kubo $version, ${peers:-0} peers"
+[ "${peers:-0}" -gt 0 ] || { tail -20 /tmp/ipfs.log; exit 1; }
