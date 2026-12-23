@@ -137,7 +137,7 @@ $('#friends').onclick=()=>{status("Host stays online. Direct connections may rev
 // A frame from a host is only used when every number in it is a sensible number.
 const num=v=>Number.isFinite(v)&&Math.abs(v)<1e5,sane=m=>num(m.t)&&['cars','shots','mines','winds','used','gone'].every(k=>Array.isArray(m[k])&&m[k].length<300&&m[k].flat().every(num))&&m.cars.every(r=>r.length===34)&&Array.isArray(m.events)&&m.events.length<400&&m.events.every(e=>typeof e?.k==='string'&&num(e.x)&&num(e.y)&&num(e.z))
 function events(m){
- if(m.type==='error'){hangup();show('multi');status(m.message);return}
+ if(m.type==='error'){fault(m.message);hangup();show('multi');status(m.message);return}
  if(m.type==='notice')toast(m.message)
  if(m.type==='mic'){micLook(m.on);toast(m.on?'Mic on. Friends can hear you':'Mic off');sound.talking(m.on)}
  if(m.type==='roster'){
@@ -204,11 +204,12 @@ let cameFrom='home'
 const openSettings=()=>{cameFrom=screen;segments();show('prefs')}
 $('#settings').onclick=$('#tosettings').onclick=openSettings
 // Developer numbers: tap the word Settings three times, or press the ` key. Nothing loads until then.
-let panel=null,taps=0,tapped=0
+let panel=null,taps=0,tapped=0;const faults=[],fault=t=>{t=String(t||'unknown').slice(0,80);if(faults.at(-1)!==t&&faults.push(t)>5)faults.shift()}
+addEventListener('error',e=>fault(e.message));addEventListener('unhandledrejection',e=>fault(e.reason?.message||e.reason))
 async function diagnose(on=!panel){
  store('diagnostics',on?1:0)
  if(!on){panel?.close();panel=null;return}
- const {open}=await import('./diagnostics.js');panel??=open({vitals,car:()=>cars.find(c=>c.id===me)||null,race:()=>({elapsed,cars:cars.length,track:course}),net:()=>room&&{host:room.host,players:roster.length,physics:room.physics,late:performance.now()-latest,every:beat}})
+ const {open}=await import('./diagnostics.js');panel??=open({vitals,car:()=>cars.find(c=>c.id===me)||null,race:()=>({elapsed,cars:cars.length,track:course}),errors:()=>faults,net:()=>room&&{line:room.line,host:room.host,players:roster.length,physics:room.physics,late:performance.now()-latest,every:beat}})
 }
 $('#prefs h2').onclick=()=>{const now=performance.now();if(now-tapped>4000){taps=0;tapped=now}taps++;if(taps===3){taps=0;diagnose().then(()=>toast(panel?'Diagnostics on':'Diagnostics off'))}}
 if(read('diagnostics')==='1')diagnose(true)
@@ -271,7 +272,7 @@ function release(id){
 }
 // A phone short of memory can take the graphics away. Hold a solo race until they are back.
 let dark=0
-$('canvas').addEventListener('webglcontextlost',()=>{if(screen==='race'&&!room)show('paused');toast('Graphics interrupted. One moment.');clearTimeout(dark);dark=setTimeout(()=>{set('#toast','Graphics did not come back. Refresh the page.');$('#toast').hidden=false;clearTimeout(toastTimer)},6000)})
+$('canvas').addEventListener('webglcontextlost',()=>{if(screen==='race'&&!room)show('paused');toast('Graphics interrupted. One moment.');clearTimeout(dark);dark=setTimeout(()=>{fault('graphics lost');set('#toast','Graphics did not come back. Refresh the page.');$('#toast').hidden=false;clearTimeout(toastTimer)},6000)})
 $('canvas').addEventListener('webglcontextrestored',()=>{clearTimeout(dark);toast('Graphics are back')})
 addEventListener('pointerup',e=>release(e.pointerId));addEventListener('pointercancel',e=>release(e.pointerId))
 addEventListener('touchend',e=>{if(!e.touches.length&&screen==='race'){for(const id of [...touches.keys(),padId])if(id!==null)release(id)}})

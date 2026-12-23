@@ -1,7 +1,7 @@
 // Optional developer panel. Loaded only when switched on, and it never touches the race.
 import {ground,surface,fingerprint,DROOP,BUMP} from './physics.mjs'
 const deg=57.2958,N=240
-export function open({vitals,car,race,net}){
+export function open({vitals,car,race,net,errors}){
  const box=document.createElement('div'),c=document.createElement('canvas'),text=document.createElement('pre'),more=document.createElement('pre'),one=document.createElement('div'),two=document.createElement('div'),w=document.createElement('canvas')
  box.id='diagnostics';box.setAttribute('aria-hidden','true')
  box.style.cssText='position:fixed;z-index:9;left:var(--edge);top:calc(var(--top) + 64px);display:flex;flex-wrap:wrap;gap:4px 14px;padding:7px 8px;border-radius:9px;background:#0d0a08c4;color:#f4e6cf;pointer-events:none;user-select:none;-webkit-user-select:none'
@@ -9,7 +9,7 @@ export function open({vitals,car,race,net}){
  turned();text.style.cssText=more.style.cssText='margin:4px 0 0;font:500 10px/1.42 ui-monospace,Menlo,Consolas,monospace;white-space:pre;letter-spacing:0'
  for(const [e,h] of [[c,34],[w,40]]){e.width=392;e.height=h*2;e.style.cssText=`position:static;display:block;inset:auto;width:196px;height:${h}px`}
  one.append(c,text);two.append(w,more);box.append(one,two);document.body.append(box)
- const g=c.getContext('2d'),q=w.getContext('2d'),gaps=new Float32Array(N),work=new Float32Array(N),sorted=new Float32Array(N);let at=0,filled=0,due=0,worst=0
+ const g=c.getContext('2d'),q=w.getContext('2d'),gaps=new Float32Array(N),work=new Float32Array(N),sorted=new Float32Array(N);let at=0,filled=0,due=0,worst=0,line=null,asked=0;const build=document.querySelector('meta[name=build]')?.content||'dev'
  const mark=fingerprint(),pad=(v,n)=>String(v).padStart(n),f=(v,d=1,n=5)=>pad(v.toFixed(d),n)
  function graph(){
   g.clearRect(0,0,392,68)
@@ -48,8 +48,9 @@ export function open({vitals,car,race,net}){
     L.push(`load ${f(a.load??1,2,4)}  grip ${f(surface(a.x,a.z),2,4)}`)
     L.push(a.grounded===false?`air  ${f(a.air,2,4)} s`:`buzz ${f(v.buzz,2,4)}`);wheels(a)
    }
-   L.push(`physics ${mark}  t ${r.elapsed.toFixed(1)}`)
-   if(m){L.push(`${m.host?'host':'guest'} ${m.players}p  frame ${m.every.toFixed(0)} ms`);L.push(m.physics===mark?'physics match':`PHYSICS DIFFER ${m.physics||'?'}`)}
+   L.push(`build ${build}  t ${r.elapsed.toFixed(1)}`,`physics ${mark}`)
+   if(m){L.push(`${m.host?'host':'guest'} ${m.players}p  frame ${m.every.toFixed(0)} ms`);if(now>asked){asked=now+2000;m.line?.().then(v=>line=v,()=>{})}if(line)L.push(`${line.state} ${line.way||''} ${line.ping!=null?line.ping.toFixed(0)+' ms':''}`);L.push(m.physics===mark?'physics match':`PHYSICS DIFFER ${m.physics||'?'}`)}
+   for(const e of errors().slice(-2))L.push('! '+e.slice(0,30))
    more.textContent=L.join('\n');worst=0;graph()
   }}
 }

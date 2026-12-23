@@ -173,6 +173,14 @@ export async function connect(invite,profile,emit){
  back(){if(host&&phase==='results'){phase='lobby';roster()}},
   input:v=>host?control(id,v):send(links.get(owner),{type:'control',...v}),
   listen(){silent=!silent;for(let a of audio.values()){a.muted=silent||[...audio].some(([k,v])=>v===a&&hushed.has(k));if(!silent)a.play().catch(()=>{})}return silent},
+  // For the diagnostics panel: round trip, and whether the line is direct. No addresses are read.
+  async line(){
+   const c=[...links.values()][0]?.peerConnection;if(!c?.getStats)return null
+   const all=await c.getStats(),find=(t,ok)=>[...all.values()].find(s=>s.type===t&&ok(s)),pair=find('candidate-pair',s=>s.nominated&&s.state==='succeeded')
+   if(!pair)return {state:c.connectionState}
+   const kind=id=>all.get(id)?.candidateType,a=kind(pair.localCandidateId),b=kind(pair.remoteCandidateId)
+   return {state:c.connectionState,ping:pair.currentRoundTripTime*1000,way:[a,b].includes('relay')?'relayed':a==='host'&&b==='host'?'same network':'direct'}
+  },
   resume(){ears?.resume?.().catch(()=>{});if(!silent)for(let a of audio.values())if(a.paused)a.play().catch(()=>{})},
   async voice(){
    if(stream)return stop()
