@@ -195,7 +195,23 @@ jobs:
   cleanup:
     needs: [build, address]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
+      # eth.limo keeps serving the old build for a few minutes after the address moves, so the old
+      # files must stay until it switches. If it never does, this job fails and deletes nothing.
+      - name: Wait until visitors get the new build
+        env:
+          NEW_CID: ${{ needs.build.outputs.cid }}
+        run: |
+          for _ in $(seq 40); do
+            live="$(curl -sSI -m 60 https://clifcode.eth.limo/ | tr -d '\r' | sed -n 's/^x-ipfs-roots: //Ip' | cut -d, -f1 || true)"
+            if [ "$live" = "$NEW_CID" ]; then echo "eth.limo serves $live"; exit 0; fi
+            echo "still serving ${live:-nothing}"
+            sleep 30
+          done
+          echo "::error::eth.limo still serves ${live:-nothing}; old builds were left in place"
+          exit 1
+
       - name: Remove old builds from Pinata
         env:
           PINATA_JWT: ${{ secrets.PINATA_JWT }}
