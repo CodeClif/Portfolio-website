@@ -41,7 +41,8 @@ wss.on('connection',c=>{
  c.once('close',()=>clearTimeout(expiry))
  c.on('message',(data,binary)=>{
   const now=Date.now();budget=Math.min(100,budget+(now-last)*.095)-1;last=now
-  if(budget<0)return c.terminate()
+  // After a dead spot every held-back message lands at once. Skip the surplus; only a real flood is cut off.
+  if(budget<0){if(budget<-1400)c.terminate();return}
   let r=c.room
   if(binary){
    if(!r||!c.player.talking||data.length!==321)return

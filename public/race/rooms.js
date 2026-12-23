@@ -99,7 +99,8 @@ export async function connect(invite,profile,emit){
   c.on('data',m=>{
    if(!m||closed||typeof m!=='object')return
    let now=performance.now();budget=Math.min(80,budget+(now-(c.last||now))*.05)-1;c.last=now
-   if(budget<0){c.close();return}
+   // After a dead spot every held-back message lands at once. Skip the surplus; only a real flood is cut off.
+   if(budget<0){if(budget<-1400)c.close();return}
    if(host){
     if(!joined&&m.type==='join'){
      if(phase!=='lobby'||players.length>=4||links.has(c.peer)){
