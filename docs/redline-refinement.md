@@ -120,6 +120,13 @@ models, not phones.
 - Diagnostics: tap the word Settings three times, or press the ` key. Off by default and not downloaded
   until used.
 
+## Test build
+
+Branch `redline/preview` holds only the game, built from this branch. `check.html` there runs a two-player
+race without graphics. With a local matchmaking server it finished over a real direct browser link: host and
+guest got identical results and the same physics code, with position updates every 48 ms (65 ms at worst 1%).
+Two phones on two networks have not been tried.
+
 ## Still open
 
 - No real phone has run this. Frame rate, heat, touch feel and sound need one.
