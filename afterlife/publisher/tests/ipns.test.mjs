@@ -59,7 +59,9 @@ before(async () => {
     if (spot.dead) return response.writeHead(503).end('gone');
     if (request.method === 'GET') {
       const shown = spot.stale ?? spot.record;
+      if (!shown && place === 'router') return response.writeHead(200, { 'Content-Type': 'text/plain' }).end('routing: not found'); // as the real one does
       if (!shown) return response.writeHead(404).end('{}');
+      if (place === 'router') response.setHeader('Content-Type', 'application/vnd.ipfs.ipns-record');
       return response.end(place === 'w3name' ? JSON.stringify({ record: shown.toString('base64') }) : shown);
     }
     if (spot.refuses) return response.writeHead(400).end('no');
@@ -221,6 +223,15 @@ test('first run ever: nothing saved yet, so the live record is adopted', async (
   assert.ok(ok, out);
   assert.equal(held('router').sequence, 6n);
   assert.deepEqual(saved(), world.router.record);
+});
+
+test('a brand-new name starts at zero only when asked', async () => {
+  git('-C', repo, 'update-ref', '-d', 'refs/heads/ipns-record');
+  world.router.record = world.w3name.record = null;
+  assert.ok(!(await run(['deploy', NEW])).ok);
+  const { ok, out } = await run(['deploy', NEW], { env: { ALLOW_FIRST: 'true' } });
+  assert.ok(ok, out);
+  assert.equal(held('router').sequence, 0n);
 });
 
 test('the saved record cannot be looked up: stop rather than guess', async () => {

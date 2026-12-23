@@ -13,6 +13,7 @@ ipfs init >/dev/null 2>&1
 # Ask the peer-to-peer network itself (DHT), not any company's router.
 ipfs config Routing.Type dhtclient
 nohup ipfs daemon >/tmp/ipfs.log 2>&1 &
+for _ in $(seq 60); do grep -q 'Daemon is ready' /tmp/ipfs.log && break; sleep 1; done
 for _ in $(seq 60); do
   peers="$( (ipfs swarm peers 2>/dev/null || true) | wc -l)"
   [ "$peers" -ge 15 ] && break

@@ -12,6 +12,8 @@ const MAX_BYTES = 10 * 1024;
 async function read(url) {
   const response = await fetch(url, { headers: { Accept: TYPE }, signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new Error(`status ${response.status}`);
+  // For a name it does not know, the router answers 200 with a line of plain text.
+  if (url === ROUTER && !response.headers.get('content-type')?.startsWith(TYPE)) throw new Error('holds no record');
   const bytes = await response.arrayBuffer();
   if (!bytes.byteLength || bytes.byteLength > MAX_BYTES) throw new Error('not a record');
   return bytes;

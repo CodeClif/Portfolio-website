@@ -18,7 +18,8 @@ beforeEach(() => {
       sent.push(body);
       return new Response('{}');
     }
-    return place === null ? new Response('gone', { status: 404 }) : new Response(place);
+    if (place === null) return String(url).includes('githubusercontent') ? new Response('gone', { status: 404 }) : new Response('routing: not found');
+    return new Response(place, { headers: { 'Content-Type': 'application/vnd.ipfs.ipns-record' } });
   };
 });
 afterEach(() => { globalThis.fetch = realFetch; });

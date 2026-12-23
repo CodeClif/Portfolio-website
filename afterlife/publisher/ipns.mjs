@@ -56,6 +56,8 @@ const places = [
       const response = await request(`${ROUTING_API}/${name}`, { headers: { Accept: RECORD_TYPE }, cache: 'no-store' });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`status ${response.status}`);
+      // For a name it does not know, the router answers 200 with a line of plain text.
+      if (!response.headers.get('content-type')?.startsWith(RECORD_TYPE)) return null;
       return Buffer.from(await response.arrayBuffer());
     },
     async write(name, bytes) {
