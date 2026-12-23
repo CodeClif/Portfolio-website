@@ -117,7 +117,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix afterlife/publisher
           mkdir -p /tmp/keep
-          node afterlife/publisher/archive.mjs dist "/tmp/keep/$(date -u +%Y%m%d-%H%M%S)-${CID}.car" "$CID"
+          node afterlife/publisher/archive.mjs dist /tmp/keep/site.car "$CID"
 
       - name: Hand the packed site to the next job
         uses: actions/upload-artifact@v7
@@ -136,30 +136,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - name: Collect the packed site
         uses: actions/download-artifact@v8
         with:
           name: keep
           path: /tmp/keep
 
-      - name: Save it to the site-archive release and read it back
-        run: |
-          file="$(ls /tmp/keep/*.car)"
-          gh release view site-archive >/dev/null 2>&1 || gh release create site-archive --latest=false \
-            --title 'Site archive' --notes 'Published builds, each as one portable file. See afterlife/RECOVERY.md.'
-          gh release upload site-archive "$file"
-          gh release download site-archive --pattern "$(basename "$file")" --dir /tmp/check
-          cmp "$file" "/tmp/check/$(basename "$file")"
-
-      # Keeps the newest five this workflow made. Files with other names are never touched.
-      - name: Drop archives beyond the newest five
-        run: |
-          gh release view site-archive --json assets --jq '.assets[].name' | { grep -E '^[0-9]{8}-[0-9]{6}-baf[a-z0-9]+\.car$' || true; } | sort -r | tail -n +6 |
-            while read -r old; do gh release delete-asset site-archive "$old" --yes; done
+      # Keeps the newest three. Anything under kept/ on that branch is never removed.
+      - name: Save it on the site-archive branch and read it back
+        env:
+          PUSH_TOKEN: ${{ github.token }}
+          CID: ${{ needs.build.outputs.cid }}
+        run: bash afterlife/publisher/keep.sh recent /tmp/keep/site.car "$CID"
 
   # The only job in this workflow that sees the secret key. It installs just the publisher's locked
   # packages, without running their install scripts.
@@ -197,7 +191,7 @@ jobs:
         run: bash afterlife/publisher/address.sh deploy "$CID"
 
   # Pinata's free plan allows 500 files and one build (with the 3D world) is over 200, so only the
-  # newest is kept there. Older ones stay in the site-archive release.
+  # newest is kept there. The last three stay on the site-archive branch.
   cleanup:
     needs: [build, address]
     runs-on: ubuntu-latest

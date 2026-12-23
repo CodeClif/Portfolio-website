@@ -5,11 +5,12 @@ name: AFTERLIFE live network test
 on:
   workflow_dispatch:
   push:
-    branches: [afterlife/ipns-resilience]
+    branches: ['afterlife/**']
 
 permissions:
   contents: read
 
+# The build that was live when this was written, kept as a fixed case with a known answer.
 env:
   PRODUCTION_CID: bafybeie66vzqm2l4gunnra3uhpq24jgkx5mspqkpt6nrewtzabn2b4shai
   PRODUCTION_COMMIT: c3cfc2bc9f69eff74265266204eccc9f4b0637d7
@@ -49,3 +50,21 @@ jobs:
           name: production
           path: /tmp/production
           retention-days: 7
+
+  # One time only, removed again before merging.
+  preserve-production:
+    needs: backup
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: production
+          path: /tmp/production
+      - env:
+          PUSH_TOKEN: ${{ github.token }}
+        run: bash afterlife/publisher/keep.sh always "/tmp/production/production-before-afterlife-$PRODUCTION_CID.car" "$PRODUCTION_CID" before-afterlife-20261222

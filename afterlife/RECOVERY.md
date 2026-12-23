@@ -1,8 +1,7 @@
 # If Clifcode goes quiet
 
 For anyone who wants the site to keep working when its maker, or a service it uses, is gone.
-Status: written on 23 December 2026 on a branch. The recovery steps have been tested against local
-stand-ins, not against the live network.
+Tested on 23 December 2026 on the real IPFS network, using a throwaway name.
 
 ## The chain
 
@@ -17,19 +16,20 @@ A separate copy is on GitHub Pages and does not use this chain.
 
 ## Without the secret key you can
 
-**Keep the address alive.** Until the date printed as `IPNS_VALID_UNTIL`:
+**Keep the address alive.** This works until the date printed as `IPNS_VALID_UNTIL`:
 
 ```bash
-npm install
-IPNS_NAME=k51qzi5uqu5dimnnsv1csg1hc9ivjmsxpd47fu5l86lbrmpp90k4ua67o48wt9 node scripts/ipns.mjs announce
+cd afterlife/publisher && npm ci --ignore-scripts
+IPNS_NAME=k51qzi5uqu5dimnnsv1csg1hc9ivjmsxpd47fu5l86lbrmpp90k4ua67o48wt9 node ipns.mjs announce
 ```
 
-Do it at least every 48 hours, or run `afterlife/keeper` on a timer.
+Do it at least every 48 hours.
 
-**Put the files back.** Download the newest `.car` file from the `site-archive` release and import it
-into any IPFS node (`ipfs dag import file.car`). If the workflow log said `ARCHIVE_MATCHES=true`, the
-site returns at the same address. If it said `false`, the files are all there but the address
-record cannot point to them without the key.
+**Put the files back.** Download the newest file in `recent/` on the
+[site-archive branch](https://github.com/CodeClif/Portfolio-website/tree/site-archive), unpack it
+with `gunzip`, and import it into any IPFS node (`ipfs dag import file.car`). The file name contains
+the address it restores. `kept/` holds builds that are never removed. This was tested with the build that was live on 23 December 2026: the restored copy had
+the same address and all 261 files.
 
 ## Only the key holder can
 
@@ -38,9 +38,42 @@ record cannot point to them without the key.
 
 If the key is lost, the owner of `clifcode.eth` can still set a new content hash in ENS.
 
-## Not solved
+## How updates stay in order
 
-- Nobody other than Clif can change the ENS record or sign a new version.
-- The router `delegated-ipfs.dev` is a single service. No second one is wired in yet.
-- The saved record, the archive and the source are all on GitHub.
-- The repo has no licence, so others have no clear permission to continue the work.
+Deploys and the daily refresh both go through `publisher/address.sh`: read the saved record, sign
+the next one, save it on the `ipns-record` branch, then send it. If another run saved first, the save
+is refused and the run starts again from the newer record. The two workflows also take turns.
+This matters because the router keeps answering with the old record for a few minutes after an
+update (241 seconds in our test). Never sign or send a new record any other way.
+
+A deploy goes: build, save the built site, move the address, and only then delete old builds.
+
+## The keeper (`keeper/`): written, not running
+
+It would send the record out from outside GitHub, without the key. Its limits:
+
+- It keeps the current version reachable. It cannot publish, repair or restore anything.
+- It stops helping when the record expires (five years after the last signing).
+- It uses the same router as everything else, so it does not help if that router closes.
+- It does nothing for the site files. If Pinata drops them, the address leads nowhere.
+- It needs a Cloudflare account that stays open.
+- It has only been tested against stand-ins.
+
+While it is off, the address depends on GitHub's daily job. GitHub switches that off after 60 days
+without activity in the repo, and the address would fade about two days later.
+
+## What this still depends on
+
+| Dependency | If it goes |
+| --- | --- |
+| `delegated-ipfs.dev`, the only router we send through | New versions stop appearing, and the address fades within about 48 hours |
+| Pinata, the only host we store files with | The site stops loading until someone imports an archive |
+| eth.limo | Ordinary browsers cannot open the address |
+| GitHub: source, saved record, archives, daily job | No updates or refreshes, and the public backups are lost |
+| `clifcode.eth` renewal | Someone else can eventually register the name |
+| The secret key, stored only as a GitHub secret unless Clif has a copy | No new versions without changing ENS |
+| Clif | Nobody else can publish, and with no licence nobody clearly may continue the work |
+
+On 23 December 2026 a search of the peer-to-peer network found no host offering the live files,
+although eth.limo served them normally. That was one check. It suggests the files may be reachable
+mainly through eth.limo's own route to Pinata, so it is worth looking into.
