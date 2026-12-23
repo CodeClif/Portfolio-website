@@ -88,7 +88,7 @@ export async function connect(invite,profile,emit){
  function control(pid,m){
   if(phase==='race')inputs[pid]={steer:Math.max(-1,Math.min(1,+m.steer||0)),brake:m.brake===true,boost:m.boost===true,fire:m.fire===true||(inputs[pid]?.fire??false),at:elapsed}
  }
- function attach(c){
+ function attach(c,known){
   if(!c)return fail('Connection failed.')
   let joined=false,budget=80
   const expiry=setTimeout(()=>{if(!joined)c.close()},17000)
@@ -107,7 +107,7 @@ export async function connect(invite,profile,emit){
       send(c,{type:'reject',message:phase!=='lobby'?'Race in progress. Join after the finish.':'All four slots are full.'})
       setTimeout(()=>c.close(),700);return
      }
-     joined=true;links.set(c.peer,c);players.push({id:c.peer,...clean(m.profile)});roster()
+     joined=true;known?.();links.set(c.peer,c);players.push({id:c.peer,...clean(m.profile)});roster()
     }else if(joined&&m.type==='control')control(c.peer,m)
    }else{
     if(m.type==='reject')return fail(String(m.message).slice(0,80))
@@ -124,7 +124,9 @@ export async function connect(invite,profile,emit){
   c.on('close',()=>{clearTimeout(expiry);remove(c)})
   c.on('error',()=>remove(c))
  }
- peer.on('connection',c=>{if(!host||closed||!c.peer.startsWith(prefix))c.close();else attach(c)})
+ // Callers who never say who they are may only hold a few places at the door.
+ const door=new Set()
+ peer.on('connection',c=>{if(!host||closed||!c.peer.startsWith(prefix)||door.size>7){c.close();return}door.add(c);c.on('close',()=>door.delete(c));attach(c,()=>door.delete(c))})
  peer.on('open',()=>{if(!connected){if(host)roster();else attach(peer.connect(owner,{serialization:'json',reliable:true}))}})
  peer.on('error',e=>{
   if(!connected)return fail(e.type==='peer-unavailable'?'Room not found. Check the code.':'Matchmaking unavailable. Try another network.')
