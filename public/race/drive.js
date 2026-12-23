@@ -267,6 +267,10 @@ function release(id){
  if(id===padId){padId=null;steering=0;pad.classList.remove('on');pad.style.setProperty('--steer',0)}
  if(touches.delete(id))for(const b of document.querySelectorAll('[data-input].on'))if(![...touches.values()].includes(b.dataset.input))b.classList.remove('on')
 }
+// A phone short of memory can take the graphics away. Hold a solo race until they are back.
+let dark=0
+$('canvas').addEventListener('webglcontextlost',()=>{if(screen==='race'&&!room)show('paused');toast('Graphics interrupted. One moment.');clearTimeout(dark);dark=setTimeout(()=>{set('#toast','Graphics did not come back. Refresh the page.');$('#toast').hidden=false;clearTimeout(toastTimer)},6000)})
+$('canvas').addEventListener('webglcontextrestored',()=>{clearTimeout(dark);toast('Graphics are back')})
 addEventListener('pointerup',e=>release(e.pointerId));addEventListener('pointercancel',e=>release(e.pointerId))
 addEventListener('touchend',e=>{if(!e.touches.length&&screen==='race'){for(const id of [...touches.keys(),padId])if(id!==null)release(id)}})
 function play(dt,now){
