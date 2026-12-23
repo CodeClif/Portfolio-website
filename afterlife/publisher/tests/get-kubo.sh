@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Installs Kubo, the standard IPFS program, as an independent judge, and connects it to the network.
 set -euo pipefail
-version="${KUBO_VERSION:-$(curl -fsSL https://dist.ipfs.tech/kubo/versions | grep -v rc | tail -1)}"
-file="kubo_${version}_linux-amd64.tar.gz"
 cd /tmp
-curl -fsSLO "https://dist.ipfs.tech/kubo/$version/$file"
-curl -fsSL "https://dist.ipfs.tech/kubo/$version/$file.sha512" | sha512sum -c -
+# From the project's GitHub releases: dist.ipfs.tech was unreachable from GitHub on 23 December 2026.
+gh release download --repo ipfs/kubo --pattern 'kubo_*_linux-amd64.tar.gz*' --dir /tmp
+file="$(basename /tmp/kubo_*_linux-amd64.tar.gz)"
+version="$(cut -d_ -f2 <<<"$file")"
+sha512sum -c "$file.sha512"
 tar xzf "$file"
 sudo install kubo/ipfs /usr/local/bin/ipfs
 ipfs init >/dev/null
