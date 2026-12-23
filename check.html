@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><meta name=robots content=noindex><title>Redline connection check</title>
+<body style="font:15px/1.5 system-ui;padding:20px;background:#18100d;color:#fff4de"><h1 style="font-size:20px">Redline connection check</h1><pre id=log style="white-space:pre-wrap">Starting</pre>
+<script type=module>
+const say=t=>document.querySelector('#log').textContent+='\n'+t
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(f,ms,what)=>{const t=performance.now();while(!f()){if(performance.now()-t>ms)throw Error('Timed out: '+what);await wait(50)}}
+try{
+ for(const f of ['three.js','physics.js','pace.js','diagnostics.js','icons.js','meshopt.js','impulse.js','engine.js','audio.js','rooms.js'])await import('./'+f).catch(e=>{throw Error(f+' '+e.message)})
+ say('Modules load')
+ const main=await fetch('./assets/lo/models.bin'),tex=await fetch('./assets/lo/road_d.webp');say('Assets '+main.status+' '+tex.status);await fetch('./scene.js').then(r=>say('scene.js '+r.status+' '+r.headers.get('content-type')))
+ const {connect}=await import('./rooms.js'),{fingerprint}=await import('./physics.js')
+ const gl=document.createElement('canvas').getContext('webgl2');say(gl?'WebGL 2 yes, textures to '+gl.getParameter(gl.MAX_TEXTURE_SIZE):'WebGL 2 NO: the game cannot draw here')
+ const A={frames:0},B={frames:0,gap:[]},hear=o=>m=>{o[m.type]=m;if(m.type==='frame'){o.frames++;const t=performance.now();if(o.last)o.gap?.push(t-o.last);o.last=t}if(m.type==='error')say('Error: '+m.message)}
+ const host=await connect('',{name:'Host'},hear(A));await until(()=>A.roster,20000,'host room');say('Room open')
+ const guest=await connect(host.key,{name:'Guest'},hear(B));await until(()=>B.roster?.players?.length===2,20000,'guest join');say('Guest joined over WebRTC')
+ say('Physics here '+fingerprint()+', host '+host.physics+', guest heard '+guest.physics)
+ host.start();await until(()=>B.start,8000,'start')
+ const t=setInterval(()=>{host.input({steer:0,boost:true});guest.input({steer:0,boost:true})},50)
+ await until(()=>B.results,110000,'results');clearInterval(t)
+ const g=B.gap.sort((a,b)=>a-b);say('Race finished. Frames host '+A.frames+', guest '+B.frames+', gap median '+g[g.length>>1].toFixed(0)+' ms, p99 '+g[Math.floor(g.length*.99)].toFixed(0)+' ms')
+ say('Host result  '+A.results.cars.map(c=>c.done.toFixed(2)).join('  '));say('Guest result '+B.results.cars.map(c=>c.done.toFixed(2)).join('  '))
+ guest.close();host.close();say('ALL PASSED')
+}catch(e){say('FAILED '+e.message)}
+</script>
