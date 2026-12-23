@@ -169,3 +169,4 @@ header .row{align-items:center}
 @keyframes call{0%{opacity:0;transform:translate(-50%,-50%) scale(1.5)}14%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-80%) scale(1)}}
 @media(prefers-reduced-motion:reduce){#call.on{animation:none;opacity:1}}
 #acts.charging [data-input=brake]{box-shadow:0 0 0 3px var(--stage),0 0 24px var(--stage)}#fire.rolling{filter:saturate(.8);opacity:.9}
+#boot{padding:0 28px;text-align:center;line-height:1.5}
