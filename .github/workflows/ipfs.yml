@@ -112,6 +112,7 @@ jobs:
           W3NAME_KEY: ${{ secrets.W3NAME_KEY }}
         run: node scripts/ipns.mjs publish "${{ steps.pinata.outputs.cid_v1 }}"
 
+      # Rebuilding later may need tools that are gone by then, so keep the built site itself too.
       # From here on the new build is live. Losing a spare copy is a warning, not a failed deploy.
       - name: Pack the built site into one portable file
         continue-on-error: true

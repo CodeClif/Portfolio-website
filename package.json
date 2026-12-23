@@ -26,7 +26,7 @@
     "@libp2p/crypto": "5.2.2",
     "astro": "^7.3.5",
     "ipns": "10.1.6",
-    "multiformats": "13.4.2",
+    "multiformats": "14.0.8",
     "sharp": "^0.35.5",
     "three": "0.186.1"
   }
