@@ -141,8 +141,12 @@ function report(found) {
   }
 }
 
-async function send(name, bytes) {
+async function send(name, bytes, found) {
   const results = await Promise.all(places.filter((place) => place.write).map(async (place) => {
+    // Spare copies only store what is new (w3name answers 400 to a record it already has). The router
+    // must get it every time, because that is what keeps the network from forgetting it.
+    const holds = found.find((entry) => entry.place === place)?.bytes;
+    if (!place.required && holds && Buffer.compare(holds, bytes) === 0) return { place, ok: true };
     try {
       await place.write(name, bytes);
       console.log(`Sent to ${place.label}`);
@@ -203,9 +207,9 @@ async function renew(force) {
 }
 
 async function announce() {
-  const { who, best } = await look();
+  const { who, found, best } = await look();
   if (!best) throw new Error('No valid record could be read anywhere');
-  await send(who.name, best.bytes);
+  await send(who.name, best.bytes, found);
   describe(who.name, best.bytes);
 }
 

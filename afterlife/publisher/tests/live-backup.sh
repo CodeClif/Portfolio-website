@@ -1,37 +1,34 @@
 #!/usr/bin/env bash
-# Copies the live build off the network, proves the copy restores the exact same address and files,
-# and checks our own packing gives that address too.
+# Makes a copy of the live build, proves its address is exactly the live one, and proves the copy
+# restores every file on a fresh node with no network.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 cid="$PRODUCTION_CID"
 mkdir -p /tmp/production
 car="/tmp/production/production-before-afterlife-$cid.car"
 
-echo "== 1. fetch the live build"
-if timeout 600 ipfs dag export "$cid" > "$car" 2>/tmp/export.log; then echo "from the peer-to-peer network"; else
-  tail -2 /tmp/export.log
-  curl -fsSL -m 600 -H 'Accept: application/vnd.ipld.car' "https://trustless-gateway.link/ipfs/$cid?format=car&dag-scope=all" -o "$car"
-  echo "from a public gateway"
-fi
-ls -l "$car"
+echo "== 1. who can serve the live build right now"
+for url in "https://clifcode.eth.limo/" "https://gateway.pinata.cloud/ipfs/$cid/" "https://ipfs.io/ipfs/$cid/" "https://dweb.link/ipfs/$cid/" "https://trustless-gateway.link/ipfs/$cid?format=raw"; do
+  curl -sSL -m 60 -o /tmp/answer -w "%{http_code} %{size_download} bytes %{time_total}s  $url\n" "$url" || true
+done
+curl -sSI -m 60 https://clifcode.eth.limo/ | grep -iE '^(HTTP|x-ipfs|etag|x-content|server|date)' || true
+echo "hosts found on the peer-to-peer network: $(timeout 90 ipfs routing findprovs "$cid" 2>/dev/null | wc -l)"
 
-echo "== 2. restore it on a fresh node with no network"
+echo "== 2. rebuild the live commit and compare addresses"
+git clone --quiet "https://github.com/$GITHUB_REPOSITORY" /tmp/src
+git -C /tmp/src checkout --quiet "$PRODUCTION_COMMIT"
+(cd /tmp/src && npm install --no-audit --no-fund --silent && DEPLOY_TARGET=ipfs SITE_URL=https://clifcode.eth.limo npm run build > /tmp/build.log 2>&1) || { tail -30 /tmp/build.log; exit 1; }
+node "$here/archive.mjs" /tmp/src/dist "$car" "$cid" | tee /tmp/pack.log
+if ! grep -q ARCHIVE_MATCHES=true /tmp/pack.log; then
+  echo "FAIL the copy does not have the live address"; exit 1
+fi
+echo "PASS the copy has exactly the live address"
+
+echo "== 3. restore it on a fresh node with no network"
 export IPFS_PATH=/tmp/fresh
-ipfs init --profile=test >/dev/null
+ipfs init --profile=test >/dev/null 2>&1
 ipfs --offline dag import --stats "$car" | tee /tmp/import.log
 grep -q "$cid" /tmp/import.log
 ipfs --offline get "$cid" -o /tmp/restored >/dev/null
-ipfs --offline dag stat --progress=false "$cid" | tail -3
-echo "PASS restored $(find /tmp/restored -type f | wc -l) files under $cid"
-
-echo "== 3. pack those files with our tool"
-node "$here/archive.mjs" /tmp/restored /tmp/repacked.car "$cid" | tee /tmp/pack.log
-if grep -q ARCHIVE_MATCHES=true /tmp/pack.log; then echo "PASS our packing gives the live address"; else
-  export IPFS_PATH=/tmp/fresh2; ipfs init --profile=test >/dev/null; ipfs --offline dag import /tmp/repacked.car >/dev/null
-  mine="$(sed -n 's/^ARCHIVE_CID=//p' /tmp/pack.log)"
-  ipfs --offline ls "$mine" | sort -k3 > /tmp/mine.txt
-  IPFS_PATH=/tmp/fresh ipfs --offline ls "$cid" | sort -k3 > /tmp/live.txt
-  diff /tmp/live.txt /tmp/mine.txt | head -40
-  echo "FAIL our packing gives another address"; exit 1
-fi
-cmp "$car" /tmp/repacked.car && echo "byte-identical too" || true
+diff -r /tmp/restored /tmp/src/dist
+echo "PASS restored $(find /tmp/restored -type f | wc -l) identical files under $cid"

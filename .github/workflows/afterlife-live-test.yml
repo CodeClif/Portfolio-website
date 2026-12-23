@@ -12,6 +12,7 @@ permissions:
 
 env:
   PRODUCTION_CID: bafybeie66vzqm2l4gunnra3uhpq24jgkx5mspqkpt6nrewtzabn2b4shai
+  PRODUCTION_COMMIT: c3cfc2bc9f69eff74265266204eccc9f4b0637d7
   GH_TOKEN: ${{ github.token }}
 
 jobs:
