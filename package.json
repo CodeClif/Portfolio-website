@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "npm run generate:og && astro dev",
-    "build": "npm run test:backend && npm run generate:go && npm run generate:og && astro build && npm run test:game-social && npm run test:world && npm run test:waiting-room && npm run test:colour-press && npm run test:inkfall",
+    "test:redline": "node redline-server/release.test.mjs && node redline-server/physics.test.mjs && node redline-server/handling.test.mjs && node redline-server/pace.test.mjs",
+    "build": "npm run test:backend && npm run test:redline && npm run generate:go && npm run generate:og && astro build && npm run test:game-social && npm run test:world && npm run test:waiting-room && npm run test:colour-press && npm run test:inkfall",
     "preview": "astro preview",
     "generate:og": "node scripts/generate-og.mjs",
     "ipns:keygen": "node scripts/ipns.mjs keygen",

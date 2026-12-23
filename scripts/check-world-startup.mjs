@@ -16,5 +16,5 @@ assert.match(await fs.readFile(new URL('sw.js', world), 'utf8'), /clif-world-[a-
 const fun = await fs.readFile(new URL('../dist/fun/index.html',import.meta.url),'utf8');
 const link = process.env.DEPLOY_TARGET === 'ipfs' ? '/race/' : '/Portfolio-website/race/';
 assert.ok(fun.includes(`href="${link}"`) && fun.includes('Redline: Dust Run'));
-assert.ok((await fs.readFile(new URL('../dist/race/index.html',import.meta.url),'utf8')).includes('src="./drive.js"') || (await fs.readFile(new URL('../dist/race/index.html',import.meta.url),'utf8')).includes('src=./drive.js'));
+assert.match(await fs.readFile(new URL('../dist/race/index.html',import.meta.url),'utf8'),/src="?\.\/drive\.js(\?v=\w+)?["\s>]/)
 console.log('World startup and Fun → Redline passed');
