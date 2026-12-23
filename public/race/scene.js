@@ -1,5 +1,6 @@
 import * as T from './three.js'
 import {road,angle,base,hill,ground,surface as footing,gearTop,DROOP,closed as walled,ponds,soak,depth,stage,track,finish,useTrack} from "./physics.mjs"
+import {governor} from './pace.js'
 import {icons,itemColours} from "./icons.js"
 import {load,upgrade} from "./assets.js"
 const $=s=>document.querySelector(s),canvas=$('canvas')
@@ -617,7 +618,7 @@ function billows(m,flame){
  m.vertexShader=m.vertexShader.replace('attribute vec4 at,tone;','attribute vec4 at,tone;attribute vec2 own;varying vec2 st2;').replace('at.w*3.','own.x*6.283+own.y*.9').replace('at.w*3.','own.x*6.283+own.y*.9').replace('st=uv;','st=uv;st2=own;')
  m.fragmentShader='uniform sampler2D cloud;varying vec2 st,st2;varying vec4 k;void main(){vec4 q=texture2D(cloud,st);float u=st2.y;'+(flame?
   'float e=q.r-u*.62+.10,a=smoothstep(.0,.26,e)*k.a;float hot=clamp(e*1.9+.25-u*.5,0.,1.);vec3 c=mix(vec3(.50,.045,.004),vec3(2.1,.52,.05),smoothstep(.1,.6,hot));c=mix(c,vec3(3.4,2.2,.85),smoothstep(.62,1.,hot));if(k.r<k.b*2.4)c=k.rgb*3.2;gl_FragColor=vec4(c*a,a*(k.r<k.b*2.4?.0:.62));}':
-  'float a=smoothstep(.0,.42,q.r-u*.34)*k.a;gl_FragColor=vec4(k.rgb*mix(.42,1.75,q.g),a);}')
+  'float a=smoothstep(-.14*u,.42+.26*u,q.r-u*.28)*k.a;gl_FragColor=vec4(k.rgb*mix(.42,1.75,q.g),a);}')
  if(flame){m.blending=T.CustomBlending;m.blendSrc=T.OneFactor;m.blendDst=T.OneMinusSrcAlphaFactor;m.blendEquation=T.AddEquation}
 }
 let airX=0
@@ -662,7 +663,7 @@ const flash=new T.PointLight(0xff8a35,0,34,1.4);scene.add(flash)
 const beamLight=new T.SpotLight(0xffe2b0,0,95,.5,.75,.9);scene.add(beamLight,beamLight.target)
 // Flying metal and clods: they arc, bounce and roll to a stop.
 const chunks_=(()=>{
- const n=64,m=new T.InstancedMesh(cube,new T.MeshStandardMaterial({roughness:.7,metalness:.25}),n),items=Array.from({length:n},()=>({age:9,life:1,p:V(),v:V(),s:V(),r:new T.Euler(),w:V()})),o=new T.Object3D();let cursor=0
+ const n=110,m=new T.InstancedMesh(cube,new T.MeshStandardMaterial({roughness:.7,metalness:.25}),n),items=Array.from({length:n},()=>({age:9,life:1,p:V(),v:V(),s:V(),r:new T.Euler(),w:V()})),o=new T.Object3D();let cursor=0
  m.frustumCulled=false;m.castShadow=false;m.setColorAt(0,new T.Color(1,1,1));m.count=0;scene.add(m)
  return {mesh:m,emit(x,y,z,vx,vy,vz,size,color,life=1.6){const c=items[cursor++%n];c.p.set(x,y,z);c.v.set(vx,vy,vz);c.s.set(size*(.3+Math.random()*.7),size*(.08+Math.random()*.22),size*(.4+Math.random()*.9));c.w.set(rnd(16),rnd(16),rnd(16));c.r.set(rnd(3),rnd(3),0);c.age=0;c.life=life;c.c=new T.Color(color)},
   step(dt){let k=0;for(const c of items)if((c.age+=dt)<c.life){
@@ -975,11 +976,22 @@ function battle(t,dt,w){
   const r=racerOf(a),on=r.root.visible,x=road(a.z)+a.x
   r.dome.visible=on&&a.shield>0;if(r.dome.visible){const u=r.dome.material.uniforms;u.t.value=t%100;u.life.value=min(1,a.shield/1.4);u.hit.value.w+=dt}r.gun.visible=a.item===1;{const n=a.drift?stage(a.charge):0;for(const m of r.glow){m.visible=n>0;if(n){m.material.color.set(sparkTones[n]).multiplyScalar(1.1);const k=1+.35*Math.random()+.2*n;m.scale.set(1.15*k,.8*k,1)}}}r.plow.visible=a.ram>0&&(a.ram>1.2||t*9%1>.4)
   nameplate(r,a,on&&a!==me&&!a.bot&&!!a.name&&a.id!=='a'&&a.id!=='b')
-  if(on&&a.land>(r.landed||0)+.12&&a.air===0){const f=a.land;for(const s of [-1,1])for(let i=0;i<5*f+1;i++)soots.emit(x+s*(1.1+Math.random()*.5),a.y+.12,-a.z+rnd(1.7),s*(2+Math.random()*4)*f,.5+Math.random()*1.4*f,-a.v*.35+rnd(2),.8,3.3*f,.55+Math.random()*.4,0xb07a50,.42);for(let i=0;i<6*f;i++)chunks_.emit(x+rnd(1.4),a.y+.1,-a.z+rnd(1.8),rnd(5),1.5+Math.random()*4*f,-a.v*.5+rnd(4),.04+Math.random()*.07,clod[i%3],.9);if(a===me)shake=max(shake,.34*f)}
+  if(on&&a.land>(r.landed||0)+.12&&a.air===0){const f=a.land;for(const s of [-1,1])for(let i=0;i<5*f+1;i++)billow(x+s*(1.1+Math.random()*.5),a.y+.25,-a.z+rnd(1.7),s*(2.5+Math.random()*4)*f,a.v*.30+rnd(2),3.5+4*f,.55);for(let i=0;i<6*f;i++)chunks_.emit(x+rnd(1.4),a.y+.1,-a.z+rnd(1.8),rnd(5),1.5+Math.random()*4*f,-a.v*.5+rnd(4),.04+Math.random()*.07,clod[i%3],.9);if(a===me)shake=max(shake,.34*f)}
   r.landed=a.land
   if(!on||!tick)continue
   // Loose surface: the rear tyres throw stones, more when they are working hard.
-  if(a.v>14&&a.grounded!==false&&!a.wreck&&Math.random()<(abs(a.x)>5?.55:.22)*(a.drift?1.6:1)*Q.spray){const s=Math.random()<.5?-1:1;chunks_.emit(x+s*1.2,a.y+.12,-a.z+1.7,s*rnd(1.6)+a.vx*.3,1.4+Math.random()*2.8,-a.v*(.50+Math.random()*.2),.03+Math.random()*.05,clod[Math.floor(Math.random()*3)],.8)}
+  if(a.v>10&&a.grounded!==false&&!a.wreck){
+   const verge=abs(a.x)>5,hard=a.drift||a.spin?1:a.ax<-13?.8:abs(a.yaw)>.12?.5:0
+   for(let i=0;i<4;i++){
+    const back=i%2===1,bite=bearing(a,i);if(bite<.04||!back&&a.ax>-13)continue
+    if(Math.random()>(verge?.40:.13)*(1+1.5*hard)*min(1,.4+a.v/40)*Q.spray*(a===me?1:.7))continue
+    const s=i<2?-1:1,c=cos(a.yaw),n=sin(a.yaw),f=back?-1.5:1.2,lx=a.x+s*1.2*c+f*n,lz=a.z+f*c-s*1.2*n
+    if(soak(lx,lz)>0)continue
+    // Mostly pea gravel, now and then a proper stone.
+    const big=Math.random()<.14,up=1.2+Math.random()*(verge?3.4:2.4)+hard
+    chunks_.emit(road(lz)+lx,ground(lx,lz)+.07,-lz,s*(.2+Math.random()*1.5)-n*a.v*.18,up,-a.v*(.42+Math.random()*.26),big?.07+Math.random()*.05:.022+Math.random()*.04,clod[Math.floor(Math.random()*3)],.75)
+   }
+  }
   if(a.v>4&&!a.wreck)for(const s of [-1,1])for(const f of [1.34,-1.34]){
    const wx=a.x+s*1.21,wz=a.z+f,d=depth(wx,wz);if(d<.025||a.y-hill(a.z)>.4)continue
    drench(road(wz)+wx+s*.25,hill(wz)-.05,-wz,s,a.v,f>0?(a===me?3:2):1)
@@ -1017,7 +1029,7 @@ function battle(t,dt,w){
   if(e.k==='boom')explode(x,e.y,-e.z,true)
   if(e.k==='wreck'){explode(x,e.y,-e.z,true,(who?.v||0)*.6);if(who){const r=racerOf(who);if(!r.lost&&r.root.visible){shedWheel(who,1);shedWheel(who,2)}for(let i=0;i<14;i++)chunks_.emit(x+rnd(1),e.y+.8,-e.z+rnd(1.6),rnd(8),3+Math.random()*7,rnd(5)-who.v*.75,.16+Math.random()*.26,i%3?paints[who.car]:0x26282b,2.2)}}
   if(e.k==='boom'||e.k==='wreck')jolt(1)
-  if(e.k==='crunch'){const v=who?.v||0,f=clamp(e.v/7,.25,1);embers(x,e.y+.25,-e.z,Math.round(12*f),v);for(let i=0;i<7*f+2;i++)soots.emit(x+rnd(1.4),e.y+.3,-e.z+rnd(1.8),rnd(4),.8+Math.random()*1.6,rnd(3)-v*.45,1.2,3.2,.7+Math.random()*.4,0xa8714b,.5);for(let i=0;i<4*f;i++)chunks_.emit(x+rnd(1),e.y+.4,-e.z+rnd(1),rnd(6),2+Math.random()*4,rnd(3)-v*.7,.10+Math.random()*.14,i%2?paints[who?.car||0]:0x26282b,1.6);jolt(.75*f)}
+  if(e.k==='crunch'){const v=who?.v||0,f=clamp(e.v/7,.25,1);embers(x,e.y+.25,-e.z,Math.round(12*f),v);for(let i=0;i<7*f+2;i++)billow(x+rnd(1.4),e.y+.35,-e.z+rnd(1.8),rnd(4),v*.4+rnd(3),4.5,.6);for(let i=0;i<4*f;i++)chunks_.emit(x+rnd(1),e.y+.4,-e.z+rnd(1),rnd(6),2+Math.random()*4,rnd(3)-v*.7,.10+Math.random()*.14,i%2?paints[who?.car||0]:0x26282b,1.6);jolt(.75*f)}
   if(e.k==='burst'||e.k==='burn'){explode(x,e.y,-e.z,false,(who?.v||0)*.7);jolt(mine?.6:.3)}
   if(e.k==='hit'){const f=clamp((e.v||8)/16,.35,1.2);embers(x,e.y+.5,-e.z-1.4,Math.round(20*f),who?.v||30);for(let i=0;i<3*f;i++)chunks_.emit(x+rnd(.8),e.y+.6,-e.z-1.5,rnd(6),2+Math.random()*4,rnd(4)-(who?.v||30)*.8,.08+Math.random()*.12,paints[who?.car||0],1.2);jolt(mine?.5+.5*f:.2)}
   if(e.k==='splash'){
@@ -1036,6 +1048,11 @@ function battle(t,dt,w){
   if(e.k==='pick'&&mine)sparks(x,e.y+.6,-e.z,8)
  }
 }
+// One soft burst of dust from a landing or a knock, out of the same pool as the tyre trails.
+function billow(x,y,z,v,w,grow,alpha){const p=dust[cursor++%dust.length];p.visible=true;p.age=.02;p.v=v;p.w=w;p.position.set(x,y,z);p.size=1.2;p.grow=grow;p.rotation=Math.random()*6.28;p.opacity=p.alpha=alpha}
+// How hard one tyre presses, about .25 at rest. Cars that arrive over the network only say where their
+// wheels are, so for those a wheel within reach of the ground counts as evenly loaded.
+const bearing=(a,i)=>a.goal&&a.id!==me.id?(a.wheels[i]>DROOP+.02?.25:0):a.press?.[i]??.25
 function effects(dt){
  breeze.value+=dt*(track.wind?2.4:1)
  airX=(track.wind?-6:-1.5)*(.7+.4*sin(breeze.value*.9));fire.step(dt);hot.step(dt);soots.step(dt);spray.step(dt);drip.step(dt);mist.step(dt);chunks_.step(dt);rollWheels(dt);runDrops(dt);blow(dt);water.uniforms.time.value+=dt;for(const g of rings)if(g.z>=0&&(g.z+=dt)>2.6)g.z=-1
@@ -1043,22 +1060,30 @@ function effects(dt){
  if(track.wind&&Math.random()<.8){
   const p=dust[cursor++%dust.length],g=sin(performance.now()*.0009)*.5+1
   p.visible=true;p.age=0;p.v=-9*g;p.position.set(cam.position.x+16+Math.random()*10,cam.position.y-3+Math.random()*4,cam.position.z-9-Math.random()*36)
-  p.size=2;p.rotation=Math.random()*6.28;p.opacity=p.alpha=.3
+  p.w=0;p.grow=5.35;p.rotation=Math.random()*6.28;p.opacity=p.alpha=.3
  }
  for(let p of dust)if(p.visible){
- let age=p.age+=dt;p.position.y+=dt*.59;p.position.x+=p.v*dt
- p.size=1.65+age*5.35;p.opacity=(1-age)*p.alpha
+ // Thrown back off the tyre at first, then it hangs, spreads and drifts with the air.
+ let age=p.age+=dt;const k=exp(-3.2*dt);p.w*=k;p.v=airX*.35+(p.v-airX*.35)*exp(-.9*dt)
+ p.position.y+=dt*(.45+.5*age);p.position.x+=p.v*dt;p.position.z-=p.w*dt
+ p.size=1.2+age*p.grow+.5*Math.sqrt(age);p.opacity=(1-age)*(1-age*.35)*min(1,.35+age*7)*p.alpha
  if(age>=1)p.visible=false
  }
  puff+=dt
  while(puff>.043){
  puff-=.043
- for(let a of cars)if(a.z>=me.z-3&&a.y-ground(a.x,a.z)<.2&&a.v>2)for(let s of [-1,1]){
+ // Dust comes off the rear tyres where they really are, and only while they press on the ground. A
+ // wheel that slides, brakes or runs on the loose verge lifts far more than one rolling on packed road.
+ for(let a of cars)if(a.z>=me.z-3&&a.z<me.z+120&&a.v>2)for(let s of [-1,1]){
+ const w=s<0?1:3,bite=bearing(a,w);if(bite<=0)continue
+ const c=cos(a.yaw),n=sin(a.yaw),lx=a.x+s*1.2*c-1.5*n,lz=a.z-1.5*c-s*1.2*n
+ const damp=soak(lx,lz)>-.3;if(damp)continue
+ const slip=min(1,abs(a.yaw)*2.2+(a.drift||a.spin?.7:0)+(a.ax<-12?.5:a.throttle&&a.v<16?.6:0)),soft=abs(lx)>5?1.35:1
  let p=dust[cursor++%dust.length]
- p.visible=true;p.age=0;p.v=s*(.7+Math.random()*1.65)
- p.position.set(road(a.z-1.9)+a.x+s*1.2,hill(a.z)+.29,-a.z+1.9)
- p.size=1.44;p.rotation=Math.random()*6.28
- p.opacity=p.alpha=(a===me?.26:.42)*min(1,a.v/28)*(a.drift||a.spin?1.7:1)*(soak(a.x,a.z)>-.3?0:1)
+ p.visible=true;p.age=0;p.v=s*(.5+Math.random()*1.4)+a.vx*.12;p.w=a.v*(.10+.12*Math.random())
+ p.position.set(road(lz)+lx,hill(lz)+.20,-lz+.4)
+ p.size=1.1+.35*Math.random();p.grow=3.6+2.4*soft*Math.random()+2.2*slip;p.rotation=Math.random()*6.28
+ p.opacity=p.alpha=(a===me?.34:.42)*min(1,a.v/28)*soft*(1+.75*slip)*clamp(.45+1.6*bite,.4,1.25)
  }
  }
  let count=0
@@ -1098,7 +1123,7 @@ function gauges(a,t){
  c.fillStyle='#20262c';c.fillRect(350,160,132,20);c.fillStyle=a.health<.4?'#ff4433':'#48e08a';c.fillRect(350,160,132*a.health,20)
  c.fillStyle='#8c97a3';c.fillText(track.name.toUpperCase(),256,196);cabin.face.needsUpdate=true
 }
-let world=null,surge=0,lastV=0;const strokes=[]
+let world=null,surge=0,lastV=0
 export function resetView(){
  surge=hang=beside=rough=camVy=0
  gloom=0;strike=0;bolt.visible=false;twisters.forEach(g=>g.visible=false);waves.forEach(m=>{m.age=9;m.visible=false});fire.clear();hot.clear();soots.clear();chunks_.clear();flotsam.visible=false;for(const l of loose.splice(0))scene.remove(l.g);mist.clear();drops.length=0;film=wipe=0;leaves.forEach(l=>l.p.z=1e6);spray.clear();drip.clear();rings.forEach(g=>g.z=-1);shake=0;stream(0,true);shots.forEach(m=>m.visible=false);mines.forEach(m=>m.visible=false)
@@ -1137,8 +1162,13 @@ export function draw(t,dt,states,id,menu=false,w=null){
   // Tumbling turns about the middle of the car, not the road beneath it.
   if(a.flip||a.loop){pivot.set(a.pitch,-angle(d)-a.yaw,a.roll,'YXZ');root.position.add(hub.set(0,.95,0).applyEuler(pivot)).sub(hub.set(0,.95,0).applyEuler(root.rotation))}
   if(!a.wreck&&r.lost)r.lost=null
-  body.rotation.z=r.lean;body.rotation.x=r.dive+.004*sin(t*41+a.i)*min(1,a.v/20)
-  body.position.y=-a.land*.05
+  // The shell buzzes with the wheels: hard on broken ground, a faint tremble from the engine at rest,
+  // nothing in the air.
+  {let work=0;const s=r.strokes??=[0,0,0,0];for(let i=0;i<4;i++){work+=abs(a.wheels[i]-s[i]);s[i]=a.wheels[i]}
+   r.buzz=follow(r.buzz||0,a.grounded===false||menu?0:min(1.6,work/step*.22),9,step)}
+  const hum=.0016*(1-min(1,a.v/14))*(menu?0:1),jar=r.buzz*min(1,a.v/22)
+  body.rotation.z=r.lean+(.0022*jar+hum)*sin(t*47+a.i*2);body.rotation.x=r.dive+.0042*jar*sin(t*41+a.i)
+  body.position.y=-a.land*.05+.0055*jar*sin(t*61+a.i*3)
   // Wheels turn with the road while they grip. They lock under braking, and run at engine speed when
   // they spin up off the line, hang out in a drift or leave the ground.
   const drive=(a.rpm||0)*gearTop(a.car??0,a.gear||0),wheel=i=>{const free=a.wheels[i]<=DROOP+.01,back=i%2===1;return free?back?drive:a.v*.96:back&&(a.drift||a.v<14&&a.throttle)?max(a.v,drive*.9):a.ax<-13&&a.v>4?a.v*.45:a.v}
@@ -1223,8 +1253,7 @@ own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
  }
  if(look.beam){const g=heading+me.yaw;beamLight.position.set(cx,me.y+2,-z-1.5);beamLight.target.position.set(cx+Math.tan(clamp(g,-1.2,1.2))*20,me.y+.4,-z-21)}
  // The lens shivers with what the wheels are really doing: smooth in the air, busy on rough ground.
- {let work=0;if(!menu&&dt>0)for(let i=0;i<4;i++){work+=abs(me.wheels[i]-(strokes[i]??me.wheels[i]))/step;strokes[i]=me.wheels[i]}
-  rough=follow(rough,flying||menu?0:min(1.6,work*.22),9,dt);const k=(.003+.0065*rough)*quick*(seat?.6:1);if(k){cam.position.x+=k*sin(t*37);cam.position.y+=k*1.3*sin(t*53+1);cam.rotateZ(k*.10*sin(t*29))}}
+ {rough=own.buzz||0;const k=(.003+.0065*rough)*quick*(seat?.6:1);if(k){cam.position.x+=k*sin(t*37);cam.position.y+=k*1.3*sin(t*53+1);cam.rotateZ(k*.10*sin(t*29))}}
  if(shake>.01){shake*=exp(-6*dt);cam.position.x+=rnd(.3)*shake;cam.position.y+=rnd(.22)*shake;cam.rotateZ(rnd(.022)*shake)}
  cam.fov=camFov;cam.updateProjectionMatrix()
  sky.position.copy(cam.position);horizon.position.copy(cam.position);horizon.position.y+=30
@@ -1264,28 +1293,21 @@ float vg=smoothstep(1.18,.38,length((v-.5)*vec2(1.15,1.05)));c*=mix(.66,1.,vg);
 c=mix(c,vec3(.75,.06,.02)*(.3+l),red*(1.-vg)*(.75+.25*sin(t*9.)));
 c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.012;
 gl_FragColor=vec4(c,1.);}`)
-let locked=false,struggling=0;export const paced=()=>locked
-let capped=false,tried=0,scale=1,slow=0,frames=0,W=1,H=1,strikes=0,count=0,told=()=>{}
+const pace=governor();export const paced=()=>pace.locked
+export const rest=dt=>pace.idle(dt)
+export const retry=()=>{if(pace.fresh())resize()}
+let W=1,H=1,count=0,told=()=>{}
+renderer.info.autoReset=false
 function blit(m,to){quad.material=m;renderer.setRenderTarget(to);renderer.render(flatScene,flatCam)}
 function present(t,dt){
  // Drop resolution, never smoothness, when a device cannot keep up; on Auto, step down a level if that is not enough.
- if(dt>0&&dt<.2){slow+=dt;if(++frames===50){
-  const ms=slow*20;slow=frames=0
-  // Low Power Mode caps a phone at 30 frames. If a cheaper picture does not come any faster, the
-  // cap is the limit and not the graphics, so put the quality back and aim for 30.
-  const lid=ms>31.5&&ms<35.5
-  if(capped&&ms<26)capped=false
-  if(!capped&&lid&&tried&&ms>tried*.95){capped=true;tried=0;scale=1;resize();return finish_(t)}
-  tried=lid&&!capped?ms:0
-  // As cheap as it gets and still short of 60: an even 30 feels better than a rate that wanders.
-  if(!capped&&scale<=.63&&(level==='low'||!auto)&&ms>22&&ms<60){if(++struggling>2){locked=capped=true;struggling=0;scale=.8;resize();return finish_(t)}}else struggling=0
-  if(ms>(capped?38:21)){if(scale>.62){scale-=.1;resize()}else if(auto&&++strikes>2&&level!=='low'){strikes=0;const down={ultra:'high',high:'medium',medium:'low'}[level];apply(down);told(down)}}
-  else if(ms<(capped?35:14)&&scale<1&&!capped){scale=min(1,scale+.05);resize()}
- }}
+ const change=pace.tick(dt,auto,level==='low')
+ if(change?.down){const to={ultra:'high',high:'medium',medium:'low'}[level];apply(to);told(to)}
+ else if(change)resize()
  finish_(t)
 }
 function finish_(t){
- count++
+ count++;renderer.info.reset()
  if(cabin.g.visible&&Q.rear&&count%3===0){
   const r=racerOf(me);cabin.g.visible=false;r.root.visible=false;const auto0=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false
   cabin.rear.position.set(road(me.z)+me.x,me.y+1.75,-me.z+1.2);cabin.rear.rotation.set(0,-angle(me.z)+PI-me.yaw*.6,0,'YXZ');sky.position.copy(cabin.rear.position);cabin.rear.updateMatrixWorld()
@@ -1305,7 +1327,7 @@ function finish_(t){
 }
 function resize(){
  cam.aspect=innerWidth/innerHeight
- const ratio=min(devicePixelRatio,Q.dpr,Math.sqrt(Q.px/(innerWidth*innerHeight)))*scale
+ const ratio=min(devicePixelRatio,Q.dpr,Math.sqrt(Q.px/(innerWidth*innerHeight)))*pace.scale
  renderer.setSize(innerWidth*ratio,innerHeight*ratio,false);W=canvas.width;H=canvas.height
  full.setSize(W,H);mirror.setSize(max(1,W>>1),max(1,H>>1));ping.setSize(max(1,W>>2),max(1,H>>2));pong.setSize(max(1,W>>2),max(1,H>>2));glass.setSize(max(1,W>>1),max(1,H>>1))
  cam.updateProjectionMatrix()
@@ -1320,7 +1342,7 @@ function guess(){
 }
 const thrifty=()=>{const c=navigator.connection;return !!c&&(c.saveData||/2g|3g/.test(c.effectiveType||''))}
 function apply(name){
- level=name;Q=levels[name];if(locked)locked=capped=false;fine.value=name==='low'?0:1;strikes=0;scale=1
+ level=name;Q=levels[name];pace.reset();fine.value=name==='low'?0:1
  full.samples=Q.samples;full.dispose();ping.dispose();if(!Q.bloom){renderer.setRenderTarget(ping);renderer.setClearColor(0,1);renderer.clear();renderer.setRenderTarget(null);renderer.setClearColor(look.fog)}
  sun.shadow.mapSize.set(Q.shadow,Q.shadow);sun.shadow.map?.dispose();sun.shadow.map=null
  for(const t of Object.values(kit))if(t.isTexture&&t.anisotropy!==Q.aniso){t.anisotropy=Q.aniso;t.needsUpdate=true}
@@ -1330,7 +1352,7 @@ function apply(name){
 // 'auto' or a level name. Returns the level in use; the callback hears about automatic changes.
 export function setQuality(name,heard){if(heard)told=heard;auto=!levels[name];apply(auto?guess():name);return level}
 export const quality=()=>level
-addEventListener('resize',()=>{scale=1;resize()})
+addEventListener('resize',()=>{pace.reset();resize()})
 setTrack(0)
 
 // Draw every effect once behind the loading screen. Phones build each one on first use, and that
@@ -1346,3 +1368,5 @@ export function warm(){
  for(const o of shown)o.visible=false
  resetView()
 }
+// Numbers for the optional diagnostics panel. Reading them costs nothing until somebody asks.
+export function vitals(){const r=racerOf(me),i=renderer.info;return {level,auto,scale:pace.scale,ms:pace.ms,locked:pace.locked,capped:pace.capped,w:W,h:H,calls:i.render.calls,tris:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries,lean:r?.lean||0,dive:r?.dive||0,buzz:r?.buzz||0}}

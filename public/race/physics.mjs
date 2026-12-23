@@ -149,7 +149,7 @@ export function loadout(v){
 export function grid(players){
  return players.map(({id,name,kit,bot,car},i)=>({
   id,name,i,car:carId(car),gear:0,rpm:.13,shift:0,change:0,throttle:0,kit:loadout(kit),bot:!!bot,x:[0,-3.4,3.4,-6.5,6.5][i],z:0,v:0,vx:0,turn:0,y:hill(0),vy:0,pitch:0,roll:0,wp:0,wr:0,
-  fuel:1,power:false,air:0,land:0,done:0,bumps:0,grounded:true,wheels:[0,0,0,0],
+  fuel:1,power:false,air:0,land:0,done:0,bumps:0,grounded:true,wheels:[0,0,0,0],press:[.25,.25,.25,.25],
   yaw:0,yr:0,hang:0,ax:0,ay:0,load:1,dazed:0,flip:0,drift:false,health:1,burn:0,spin:0,spinDir:1,slick:0,shield:0,wreck:0,ghost:0,item:0,rounds:0,reload:0,by:null,wrecks:0,wet:0,
   rush:0,charge:0,draft:0,loop:0,spun:0,trick:0,hop:false,held:0,lift:0,storm:0,ram:0
  }))
@@ -164,23 +164,26 @@ export function surface(x,z){
 // Four independent wheels. Each corner has a spring, a damper that is softer in bump than in
 // rebound, and a rubber stop for the last few centimetres. Driving, braking and cornering forces act
 // at the road while the mass sits above it, which is what makes the car squat, dive and lean.
-const RIVAL=.955,RIDE=.80,k0=a=>(128+22*a.kit[2])*.4489
+// RIDE is the height of the centre of mass above the road. The tyres of this game hold far more than
+// real dirt does, so the force that tips the body is eased off above about 1 g: the car corners like
+// a game and leans like a truck. SWAY is the anti-roll bar joining the wheels of each axle.
+const RIVAL=.955,RIDE=.72,SWAY=60,heft=x=>9.81*1.25*Math.tanh(x/(9.81*1.25)),k0=a=>(128+22*a.kit[2])*.4489
 export function suspension(a,dt){
- let fy=-G,Tp=0,Tr=0,contact=0,minY=-Infinity,load=0
+ let fy=-G,Tp=0,Tr=0,contact=0,minY=-Infinity,load=0,tilt=0
  const k=128+22*a.kit[2],damp=12+2.3*a.kit[2],hurt=a.wreck?0:clamp((.55-a.health)/.55,0,1),bad=a.spinDir<0?1:3
  for(let i=0;i<4;i++){
   const x=i<2?-1.21:1.21,z=i%2?-1.34:1.34
   const h=ground(a.x+x,a.z+z)
   const at=a.y+a.pitch*z+a.roll*x
   const stroke=clamp(h-at,DROOP,BUMP)
-  a.wheels[i]=stroke
+  a.wheels[i]=stroke;a.press[i]=0;tilt+=h*x/5.8564
   minY=max(minY,h-BUMP-a.pitch*z-a.roll*x)
   if(h<at+DROOP)continue
   const closing=(ground(a.x+x+a.vx*dt,a.z+z+a.v*dt)-h)/dt-a.vy-a.wp*z-a.wr*x
   // A badly damaged car sags and wallows on one corner.
   const weak=i===bad?1-.4*hurt:1,stop=max(0,stroke-.13)
   const force=clamp(G+(k*stroke+damp*closing*(closing>0?.85:1.3))*weak+stop*stop*9000,0,230)*.25
-  fy+=force;Tp+=z*force;Tr+=x*force;load+=force;contact++
+  fy+=force;Tp+=z*force;Tr+=x*force;load+=force;a.press[i]=force/G;contact++
  }
  if(contact===0){
   a.air+=dt
@@ -188,7 +191,7 @@ export function suspension(a,dt){
   Tp=((Math.atan2(a.vy,max(a.v,12))-.05-a.pitch)*3.2-.5*a.wp)*2.15+1.5*a.wp*2.15;Tr=1.5*a.wr*1.65
  }else{
   if(a.air>.18){a.land=clamp(-a.vy*.075,.18,1);a.fuel=min(1,a.fuel+.16);a.v*=1-.019*(3-a.kit[2])}
-  a.air=0;Tp+=(a.ax||0)*RIDE;Tr+=(a.ay||0)*RIDE
+  a.air=0;Tp+=heft(a.ax)*RIDE;Tr+=heft(a.ay)*RIDE-SWAY*(a.roll-tilt)*(contact>1?1:.4)
  }
  a.grounded=contact>0;a.load+=(load/G-a.load)*min(1,dt*22)
  a.vy+=fy*dt;a.y+=a.vy*dt
@@ -364,7 +367,7 @@ export function update(cars,controls,time,dt=step,w=null){
    const force=g=>{const x=min(1.05,a.v/set[g]);return (1.08-.62*(x-.78)**2)/set[g]}
    const cruise=5.6*car.pull*(1+engine*.035),pull=cruise*force(a.gear)/((1.08-.62*(top/lug-.78)**2)/lug),drag=cruise*(a.v/top)**2
    let accel=min(pull*a.throttle,14.2+grip*.5)*(1-(1-a.health)*.12-(a.burn?.3:0))-drag+(a.power?8.8*(1-(a.v/(top*1.75))**2):0)-edge*a.v*.12-a.wet*a.v*.8
-   accel-=abs(a.turn)*a.v*(a.drift?.085:.036)+9.81*sin(a.pitch-(a.ax||0)*RIDE/(4*k0(a)))
+   accel-=abs(a.turn)*a.v*(a.drift?.085:.036)+9.81*sin(a.pitch-heft(a.ax)*RIDE/(4*k0(a)))
    if(a.spin)accel=min(accel,-4)
    if(brake&&!a.drift)accel=-19*(.55+.45*surf)*min(1.1,a.load+.15)
    a.v=clamp(a.v+accel*dt,0,84)
@@ -563,4 +566,16 @@ export function restore(m,cars,w){
  w.twisters=(m.winds||[]).map(([n,x,z,age])=>({n,x,z,age}))
  w.boxes.forEach((b,i)=>b.until=m.used.includes(i)?1e9:-9);w.hazards.forEach((h,i)=>h.gone=m.gone.includes(i))
  w.events.push(...m.events)
+}
+// A short code for how this copy of the physics behaves. The same scripted drive always ends in the
+// same place, so any change to the handling changes the code. Servers and phones compare it.
+let mark
+export function fingerprint(){
+ if(mark)return mark
+ const was=tracks.indexOf(track),w=newWorld(0),cars=grid([{id:'a',car:0,kit:[2,2,1]},{id:'b',car:3,kit:[1,2,2]}]);let h=2166136261
+ for(let n=0;n<9/step;n++){
+  const t=n*step;update(cars,{a:{steer:Math.sin(t*2.2)*.8,boost:t<2,brake:t>5&&t<5.8},b:{steer:Math.sin(t*3.1)}},t,step,w);w.events=[]
+  if(n%60===0)for(const a of cars)for(const k of ['x','y','z','v','roll','pitch'])h=Math.imul(h^Math.round(a[k]*200),16777619)>>>0
+ }
+ newWorld(max(0,was));return mark=h.toString(36).toUpperCase().padStart(7,'0').slice(-6)
 }

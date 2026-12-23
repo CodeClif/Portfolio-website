@@ -55,7 +55,7 @@ export function connectServer(endpoint,invite,profile,emit){
    const player=ctx.createBufferSource();player.buffer=clip;player.connect(ctx.destination);player.start(when);queue[slot]=when+.02;return
   }
   const m=JSON.parse(e.data)
-  if(m.type==='welcome'){clearTimeout(timer);link.resume();link.key=m.code;link.id=m.id;return}
+  if(m.type==='welcome'){clearTimeout(timer);link.resume();link.key=m.code;link.id=m.id;link.physics=m.physics;return}
   if(m.type==='error')return error(m.message)
   if(m.type==='roster'){order=m.players.map(p=>p.id);link.host=link.id===m.players[0].id}
   emit(m)

@@ -1,12 +1,13 @@
 import http from 'node:http'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {WebSocketServer} from 'ws'
-import {grid,update,step,loadout,carId,newWorld,snapshot,trackId} from './physics.mjs'
+import {grid,update,step,loadout,carId,newWorld,snapshot,trackId,fingerprint} from './physics.mjs'
+const physics=fingerprint()
 const rooms=new Map(),allowed=new Set(['https://clifcode.eth.limo','https://codeclif.github.io','https://clifcode.eth.link','https://clifcode.eth','https://clifcode.com'])
 if(process.env.LOCAL_TEST==='1')allowed.add('http://127.0.0.1:8888')
 const server=http.createServer((req,res)=>{
  res.writeHead(req.url==='/health'?200:404,{'Content-Type':'text/plain','Cache-Control':'no-store'})
- res.end(req.url==='/health'?'Redline 1':'Not found')
+ res.end(req.url==='/health'?'Redline 1 '+physics:'Not found')
 })
 const wss=new WebSocketServer({server,path:'/play',maxPayload:1024,perMessageDeflate:false,verifyClient:({origin})=>allowed.has(origin)})
 function token(){
@@ -62,7 +63,7 @@ wss.on('connection',c=>{
     if(r.sockets.length>=4)return fail(c,'All four places are taken.')
    }else return c.terminate()
    c.room=r;c.player={id:randomUUID(),name:typeof m.name==='string'&&m.name.trim()?m.name.trim().slice(0,16):'Driver '+(r.sockets.length+1),kit:loadout(m.kit),car:carId(m.car),talking:false}
-   r.sockets.push(c);r.activity=now;send(c,{type:'welcome',id:c.player.id,code:r.key});roster(r);return
+   r.sockets.push(c);r.activity=now;send(c,{type:'welcome',id:c.player.id,code:r.key,physics});roster(r);return
   }
   if(m.type==='start'&&c===r.sockets[0]&&r.phase==='lobby'&&r.sockets.length>=2)start(r)
   if(m.type==='back'&&c===r.sockets[0]&&r.phase==='results'){r.phase='lobby';roster(r)}
@@ -101,4 +102,4 @@ setInterval(()=>{
   c.alive=false;c.ping()
  }
 },15000)
-server.listen(Number(process.env.PORT)||10000,'0.0.0.0')
+server.listen(Number(process.env.PORT??10000),'0.0.0.0',()=>console.log('Redline on',server.address().port,'physics',physics))

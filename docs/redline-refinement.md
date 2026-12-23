@@ -60,3 +60,68 @@ predict a phone's frame rate.
 - Rocks, trees and signs beside the road are still not solid. The road edge stops the car first.
 - Battery use and heat were not measured.
 - Without the catch-up speed, a strong driver can now pull well clear of the field.
+
+# Verification pass, 23 December 2026
+
+Rollback point for the version approved from the recording: `redline/refine-approved-look` (`cfe98ee`).
+
+## Body roll
+
+It was exaggerated, and the cause was a fault. The tyres can pull over 3 g, but a car this tall starts
+to tip at about 2.1 g, so in quick left-right steering it balanced on two wheels. The force that tips the
+body now eases off above 1 g, and an anti-roll bar joins the wheels of each axle. Grip and speed are
+untouched.
+
+| Measure | Approved version | Now |
+| --- | --- | --- |
+| Peak lean in the recording's script, relative to the road | 20.5 deg | 6.4 deg |
+| Peak lean on the road, hardest flicks, five cars | 21-22 deg | 5 deg |
+| Peak lean climbing the bank beside the road | 24-30 deg | 13-17 deg |
+| Time with one side unloaded in those flicks | 71-72% | 28-31% |
+| Weight on the front axle under full braking | 98% | 82% |
+| Landings: airtime / settled in / bounces | 1.3-1.6 s / 0.5-0.8 s / 0 | 1.3-1.6 s / 0.5-0.7 s / 0 |
+| Stop from 108 km/h, road / verge | 22 m / 25 m | 22 m / 26 m |
+
+Grip factors are 1.00 on the road, 0.86 on the verge, 0.82 on mud and 0.74 in a pool. The largest gap
+between a loaded wheel and the ground is 1.4 cm. `node redline-server/handling.test.mjs` checks all this.
+
+## Identical server finish times
+
+They were real, and the old test could not have shown a problem. The server had been restarted on the new
+file, only the computer drivers' pace changed between the two runs, and that test has no computer drivers.
+Finish times also barely depend on the suspension: 14% more gravity moves the winner by 0.01 s. So:
+
+- `fingerprint()` drives a short script and turns the result into a code. The server reports it on
+  `/health` and on joining; a browser host sends it with the player list.
+- `node redline-server/test.mjs` starts its own server, checks the code, and compares finish times with
+  a race worked out from the file on disk. It also runs an altered server that it must reject.
+
+## Graphics governor
+
+The rules moved to `public/race/pace.js` and run against simulated phones in `pace.test.mjs`. These are
+models, not phones.
+
+| Simulated phone | Old rules | New rules |
+| --- | --- | --- |
+| Slightly too slow for High | 56 fps, uneven | 60 fps, High |
+| Mid-range | stuck at 30 | 58 fps, High at 60% scale |
+| Too slow for High, looks like Low Power Mode | stuck at 30 | 58 fps, Medium |
+| Old phone | 28 fps, uneven | 60 fps, Low |
+| Busy for 15 s, then free | stays at 80% scale | back to 100% |
+| Strong phone in Low Power Mode | steady 30, High | steady 30, High |
+
+## Dust, gravel, vibration, diagnostics
+
+- Dust and stones leave the tyres where they are, only while those tyres press on the ground, and more when
+  they slide, brake or run on the verge. Landing dust is soft instead of stringy.
+- The shell buzzes with real wheel movement and is still in the air.
+- Frame cost Low / Medium / High, software renderer: 454 / 1317 / 1960 ms before, 400 / 1396 / 2035 ms now.
+  Draw calls are the same within one. One run each, so differences of a few percent are within the noise.
+- Diagnostics: tap the word Settings three times, or press the ` key. Off by default and not downloaded
+  until used.
+
+## Still open
+
+- No real phone has run this. Frame rate, heat, touch feel and sound need one.
+- On bumpy road at 126 km/h a wheel is unloaded about 30% of the time. It still follows the ground.
+- The WebSocket server is not deployed. Online races use direct connections between browsers.

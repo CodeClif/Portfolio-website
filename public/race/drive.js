@@ -1,4 +1,4 @@
-import {draw,warm,resetView,setTrack,setView,views,setQuality,paced} from './scene.js'
+import {draw,warm,resetView,setTrack,setView,views,setQuality,paced,rest,retry,vitals} from './scene.js'
 import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
@@ -16,7 +16,7 @@ const others=n=>[0,1,2,3,4].filter(c=>c!==n)
 const preview=grid([{id:'me',car:ride},{id:'a',car:others(ride)[0]},{id:'b',car:others(ride)[1]}])
 preview[1].z=10;preview[2].z=16
 let world=null,course=trackId(+read('track')),shoot=false,beeps=0
-let cars=preview,me='me',elapsed=0,carry=0,last=0,nextInput=0,toastTimer,deadline,latest=0
+let cars=preview,me='me',elapsed=0,carry=0,last=0,nextInput=0,toastTimer,deadline,latest=0,beat=50
 const keys={},touches=new Map()
 let steering=0,padId=null
 // Any standard gamepad: stick to steer, right trigger or A to boost, left trigger to drift, X or B to fire.
@@ -100,7 +100,7 @@ $('#totune').onclick=()=>{tune();show('tune')}
 $('#save').onclick=()=>{store('kit',JSON.stringify(kit));show('cars')}
 function launch(gridCars,id,n){
  course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
- resetView();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
+ resetView();retry();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
  show('race')
  set('#tip',matchMedia('(pointer:coarse)').matches?'Hold boost on 1 for a perfect start':'Hold Space on 1 for a perfect start');set('#keys','A D steer　S drift　Space boost　F fire　C camera'+(room?'　M mic':'　Esc pause'))
 }
@@ -155,7 +155,7 @@ function events(m){
  }
  if(m.type==='start')launch(m.cars,room.id,m.track)
  if(m.type==='frame'&&screen==='race'){
-  elapsed=world.now=m.t;latest=performance.now();restore(m,cars,world)
+  elapsed=world.now=m.t;{const t=performance.now();beat+=(t-latest-beat)*.1;latest=t};restore(m,cars,world)
  }
  if(m.type==='results')result(m.cars)
 }
@@ -201,6 +201,15 @@ function segments(){
 let cameFrom='home'
 const openSettings=()=>{cameFrom=screen;segments();show('prefs')}
 $('#settings').onclick=$('#tosettings').onclick=openSettings
+// Developer numbers: tap the word Settings three times, or press the ` key. Nothing loads until then.
+let panel=null,taps=0,tapped=0
+async function diagnose(on=!panel){
+ store('diagnostics',on?1:0)
+ if(!on){panel?.close();panel=null;return}
+ const {open}=await import('./diagnostics.js');panel??=open({vitals,car:()=>cars.find(c=>c.id===me)||null,race:()=>({elapsed,cars:cars.length,track:course}),net:()=>room&&{host:room.host,players:roster.length,physics:room.physics,late:performance.now()-latest,every:beat}})
+}
+$('#prefs h2').onclick=()=>{const now=performance.now();if(now-tapped>4000){taps=0;tapped=now}taps++;if(taps===3){taps=0;diagnose().then(()=>toast(panel?'Diagnostics on':'Diagnostics off'))}}
+if(read('diagnostics')==='1')diagnose(true)
 $('#done').onclick=()=>show(cameFrom==='paused'?'paused':'home')
 $('#sound2').onclick=()=>$('#sound').onclick()
 // iPhones only allow sound from the end of a touch, and a keyboard player may never touch at all.
@@ -221,6 +230,7 @@ onkeydown=e=>{
  if(screen==='cars'){if(e.code==='ArrowLeft'||e.code==='ArrowRight')return pickCar(e.code==='ArrowLeft'?-1:1);if(e.code==='Escape'||e.code==='Enter'&&e.target===document.body)return show('home')}
  if(screen==='paused'&&e.code==='Escape')return $('#resume').click()
  if(screen==='result'&&e.code==='Enter'&&e.target===document.body&&!$('#again').disabled){e.preventDefault();return $('#again').click()}
+ if(!e.repeat&&e.code==='Backquote')return void diagnose()
  if(screen!=='race')return
  if(e.code==='Escape'&&!room)return show('paused')
  if(!e.repeat&&e.code==='KeyC')return turnCamera(1)
@@ -328,11 +338,13 @@ function play(dt,now){
 function frame(now){
  if(screen==='race'&&paced()&&now-last<29)return requestAnimationFrame(frame)
  let dt=Math.min(.22,(now-last)*.001);last=now
- if(screen==='race')play(dt,now)
- else if(screen!=='paused'&&now-lastMenu>60){draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
+ // The gaps between frames that drew nothing show how fast this screen can go at all.
+ if(idle)rest(dt);idle=screen!=='race'&&screen!=='paused'
+ if(screen==='race'){const a=performance.now();play(dt,now);panel?.frame(dt,performance.now()-a,now)}
+ else if(screen!=='paused'&&now-lastMenu>60){idle=false;draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
  requestAnimationFrame(frame)
 }
-let lastMenu=0,lastTalk=0,rolling=0,callTimer,lastLesson=0,lessons=+(read('lessons')??4)
+let idle=false,lastMenu=0,lastTalk=0,rolling=0,callTimer,lastLesson=0,lessons=+(read('lessons')??4)
 function call(text,bad){const e=$('#call');e.textContent=text;e.className='';void e.offsetWidth;e.className=bad?'on bad':'on';clearTimeout(callTimer);callTimer=setTimeout(()=>e.className='',1300)}
 function praise(e){
  const many=['','','Double ','Triple ']
