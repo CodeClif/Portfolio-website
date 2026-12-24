@@ -21,4 +21,9 @@ with sync_playwright() as p:
     for n in range(3):
         r=g.evaluate(RUN,n);check(f'Track {n+1}: the flip button lights on the big jumps and pressing it lands a flip',r['lit']>=3 and r['flips']>=r['lit']-1 and r['flops']<=1,r)
     check('After the first flip the reminder stops',g.evaluate("localStorage.getItem('redline.flipped')")=='1')
+    deals=set()
+    for i in range(8):g.evaluate("document.querySelector('#solo').click()");deals.add(tuple(g.evaluate("__g.cars.map(c=>c.name+(c.react||0))")))
+    check('Rivals change places and reactions from race to race',len(deals)>=5,len(deals))
+    r=g.evaluate('''()=>{const G=__g,m=G.me,f=G.cars.find(c=>c.bot);f.z=m.z+60;let t=performance.now();const now=()=>G.frame(t+=16),q=s=>document.querySelector(s);G.world.events.push({k:'mark',i:m.i,x:0,y:0,z:m.z,by:f.id,n:1});now();now();const a=[q('#foe').hidden,q('#foe b').textContent===f.name,q('#foe span').textContent];G.world.events.push({k:'wreck',i:f.i,x:0,y:0,z:f.z,by:m.id});now();now();return [...a,q('#foe').hidden,q('#call').textContent]}''')
+    check('Whoever hits you is named and tracked, and wrecking them is payback',r[0]==False and r[1] and r[2].startswith('▲') and r[3] and r[4]=='Payback',r)
     check('No page errors',not g.errs,g.errs[:2]);b.close();done()

@@ -376,7 +376,7 @@ function frame(now){
  // Asked for first: if one frame goes wrong, the next one still comes.
  requestAnimationFrame(frame)
  if(screen==='race'&&paced()&&now-last<29)return
- let dt=Math.min(.22,(now-last)*.001);last=now
+ let dt=Math.max(0,Math.min(.22,(now-last)*.001));last=now
  // The gaps between frames that drew nothing show how fast this screen can go at all.
  if(idle)rest(dt);idle=screen!=='race'&&screen!=='paused'
  if(screen==='race'){const a=performance.now();play(dt,now);panel?.frame(dt,performance.now()-a,now)}
