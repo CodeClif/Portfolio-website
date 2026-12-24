@@ -1248,7 +1248,7 @@ own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
  if(menu){
   const a=.55+sin(t*.16)*.22
   cam.position.set(cx+sin(a)*(portrait?9.4:6.6)*(portrait?-1:1),me.y+(portrait?2.5:1.75),-z+cos(a)*(portrait?9.4:6.6))
-  cam.lookAt(cx+(portrait?.35:-2.3),me.y+(portrait?.55:.95),-z-.3)
+  cam.lookAt(cx+(portrait?.35:1.5),me.y+(portrait?.55:.95),-z-.3)
   camFov=portrait?56:45
  }
  if(look.beam){const g=heading+me.yaw;beamLight.position.set(cx,me.y+2,-z-1.5);beamLight.target.position.set(cx+Math.tan(clamp(g,-1.2,1.2))*20,me.y+.4,-z-21)}

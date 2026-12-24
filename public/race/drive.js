@@ -1,5 +1,5 @@
 import {draw,warm,resetView,setTrack,setView,views,setQuality,paced,rest,retry,vitals} from './scene.js'
-import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track} from './physics.mjs'
+import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track,hill,G} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
 import {packSize} from './assets.js'
@@ -44,7 +44,8 @@ function show(page){
  $('#hud').hidden=page!=='race'
  $('#pause').hidden=page!=='race'||!!room
  $('#leave').hidden=!room
- $('#exit').hidden=!!room||page==='race'
+ // The arrow always goes back one step. Cards with their own way out do not need it.
+ $('#exit').hidden=!!room||!['home','cars','multi'].includes(page)
  $('#mic').hidden=$('#listen').hidden=!room;$('#speakers').hidden=!room
  $('#view').hidden=page!=='race';$('#settings').hidden=page!=='home'
  if(page==='home'||page==='lobby'){world=null;resetView();showTrack()}
@@ -57,7 +58,7 @@ function toast(msg){
 function addRow(target,left,right,i){
  const el=document.createElement('div'),label=document.createElement('span'),score=document.createElement('b')
  el.className='ranking';label.style.color=colours[i];label.textContent=left;score.textContent=right
- el.append(label,score);$(target).append(el)
+ el.append(label,score);$(target).append(el);return el
 }
 function showTrack(){
  setTrack(course);const t=tracks[course]
@@ -65,7 +66,9 @@ function showTrack(){
   el.querySelector('b').textContent=t.name;el.querySelector('small').textContent=t.note
   el.querySelectorAll('button').forEach(b=>b.hidden=!!room&&!room.host)
  })
+ dots('#home',tracks.length,course)
 }
+const dots=(page,n,at)=>$(page+' .dots').replaceChildren(...Array.from({length:n},(_,i)=>{const e=document.createElement('u');if(i===at)e.className='on';return e}))
 function pickTrack(d){
  course=(course+d+tracks.length)%tracks.length;store('track',course)
  if(room)room.track(course)
@@ -73,17 +76,18 @@ function pickTrack(d){
 }
 document.querySelectorAll('.track button').forEach((b,i)=>b.onclick=()=>pickTrack(i%2?1:-1))
 function tune(){
- const remaining=5-kit.reduce((a,b)=>a+b)
- set('#points',remaining+' of 5 points left · Equal budget for every driver')
+ const remaining=5-kit.reduce((a,b)=>a+b),pips=n=>[1,2,3].map(i=>'<u'+(i<=n?' class="on"':'')+'></u>').join('')
+ $('#points').innerHTML='<b>'+remaining+'</b> '+(remaining===1?'point':'points')+' left'
  $('#tuners').replaceChildren()
- ;[['Engine','Faster acceleration and top speed'],['Tyres','More grip in corners'],['Suspension','Less speed lost on landing']].forEach(([title,detail],i)=>{
+ ;[['Engine','Speed and acceleration'],['Tyres','Grip in corners'],['Suspension','Softer landings']].forEach(([title,detail],i)=>{
  let row=document.createElement('div');row.className='tuner'
- row.innerHTML='<div>'+title+'<small>'+detail+'</small></div><button aria-label="Reduce '+title+'">−</button><b>'+kit[i]+'</b><button aria-label="Increase '+title+'">+</button>'
+ row.innerHTML='<div>'+title+'<small>'+detail+'</small></div><button aria-label="Reduce '+title+'">−</button><b class="pips" aria-label="'+kit[i]+' of 3">'+pips(kit[i])+'</b><button aria-label="Increase '+title+'">+</button>'
  let [minus,plus]=row.querySelectorAll('button')
  minus.disabled=kit[i]===0;plus.disabled=!remaining||kit[i]>=3
  minus.onclick=()=>{kit[i]--;tune()};plus.onclick=()=>{kit[i]++;tune()}
  $('#tuners').append(row)
  })
+ store('kit',JSON.stringify(kit))
 }
 // Garage: one car on show, engine running.
 function pickCar(d=0){
@@ -91,13 +95,18 @@ function pickCar(d=0){
  const c=garage[ride],rest=others(ride);preview.forEach((p,i)=>p.car=i?rest[i-1]:ride)
  set('#carname',c.name);set('#carnote',c.engine+' · '+c.note)
  $('#bars').replaceChildren(...['Speed','Launch','Grip','Armour'].map((n,i)=>{const e=document.createElement('div');e.innerHTML='<span>'+n+'</span><u><u style="width:'+c.bars[i]*100+'%"></u></u>';return e}))
- sound.prepare(ride,rest)
+ dots('#cars',garage.length,ride);sound.prepare(ride,rest)
 }
 document.querySelectorAll('.pick button').forEach((b,i)=>b.onclick=()=>pickCar(i?1:-1))
 $('#garage').onclick=()=>{pickCar();show('cars')}
-$('#drivecar').onclick=()=>show('home')
+$('#drivecar').onclick=()=>solo()
 $('#totune').onclick=()=>{tune();show('tune')}
-$('#save').onclick=()=>{store('kit',JSON.stringify(kit));show('cars')}
+$('#save').onclick=()=>show('cars')
+$('#exit').onclick=e=>{if(screen!=='home'){e.preventDefault();home()}}
+// Swipe anywhere on the picture to change track or car.
+let swipe=null
+document.addEventListener('pointerdown',e=>swipe=(screen==='home'||screen==='cars')&&!e.target.closest('button,a,input')?[e.clientX,e.clientY]:null)
+document.addEventListener('pointerup',e=>{if(!swipe)return;const x=e.clientX-swipe[0],y=e.clientY-swipe[1];swipe=null;if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.6)(screen==='home'?pickTrack:pickCar)(x<0?1:-1)})
 function launch(gridCars,id,n){
  course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
  resetView();retry();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
@@ -116,7 +125,7 @@ function result(states){
  show('result')
  set('#outcome',!mine.done?'Time up':idx===0?'Victory':('P'+(idx+1)+' / '+ranking.length))
  $('#times').replaceChildren()
- ranking.forEach((a,i)=>addRow('#times',(i+1)+'　'+a.name+(room&&a.id===me?' · You':'')+(a.wrecks?'　'+a.wrecks+(a.wrecks>1?' wrecks':' wreck'):''),clock(a.done),a.i))
+ ranking.forEach((a,i)=>addRow('#times',(i+1)+'　'+a.name+(room&&a.id===me?' · You':'')+(a.wrecks?'　'+a.wrecks+(a.wrecks>1?' wrecks':' wreck'):''),clock(a.done),a.i).classList.toggle('mine',a.id===me))
  const best=Number(read('lap.'+course))||Infinity
  if(mine.done&&mine.done<best)store('lap.'+course,String(mine.done))
  set('#record',mine.done&&mine.done<best?'New personal best':best<Infinity?'Personal best · '+clock(best):'')
@@ -138,7 +147,7 @@ function hangup(){
 function home(){hangup();show('home')}
 $('#leave').onclick=home
 document.querySelectorAll('.back').forEach(el=>el.onclick=home)
-$('#friends').onclick=()=>{status("Host stays online. Direct connections may reveal your IP to other drivers.");show('multi')}
+$('#friends').onclick=()=>{status("Direct connections can show your IP address to other drivers.");show('multi')}
 // A frame from a host is only used when every number in it is a sensible number.
 const num=v=>Number.isFinite(v)&&Math.abs(v)<1e5,sane=m=>num(m.t)&&['cars','shots','mines','winds','used','gone'].every(k=>Array.isArray(m[k])&&m[k].length<300&&m[k].flat().every(num))&&m.cars.every(r=>r.length===34)&&Array.isArray(m.events)&&m.events.length<400&&m.events.every(e=>typeof e?.k==='string'&&num(e.x)&&num(e.y)&&num(e.z))
 function events(m){
@@ -158,6 +167,8 @@ function events(m){
    const b=document.createElement('button');b.className='hush';b.textContent=room.hushed(p.id)?'Muted':'Mute';b.setAttribute('aria-label','Mute '+p.name)
    b.onclick=()=>b.textContent=room.hush(p.id)?'Muted':'Mute';$('#drivers').children[i].append(b)})
   $('#start').hidden=!room.host;$('#start').disabled=roster.length<2
+  // The bright button is always the next thing to do: invite someone, then start.
+  {const go=room.host&&roster.length>1;$('#start').classList.toggle('gold',go);$('#share').classList.toggle('gold',!go)}
   set('#waiting',room.host?roster.length<2?'Waiting for a friend. Keep this tab open.':'Everyone is ready. Keep this tab open.':'Waiting for the host to start.')
  }
  if(m.type==='start')launch(m.cars,room.id,m.track)
@@ -220,11 +231,10 @@ async function diagnose(on=!panel){
 $('#prefs h2').onclick=()=>{const now=performance.now();if(now-tapped>4000){taps=0;tapped=now}taps++;if(taps===3){taps=0;diagnose().then(()=>toast(panel?'Diagnostics on':'Diagnostics off'))}}
 if(read('diagnostics')==='1')diagnose(true)
 $('#done').onclick=()=>show(cameFrom==='paused'?'paused':'home')
-$('#sound2').onclick=()=>$('#sound').onclick()
 // iPhones only allow sound from the end of a touch, and a keyboard player may never touch at all.
 for(const e of ['pointerdown','touchend','click','keydown'])document.addEventListener(e,()=>{sound.unlock();room?.resume()},{passive:true})
-function showSound(){set('#sound',sound.quiet()?'Sound off':'Sound on');set('#sound2',sound.quiet()?'Sound off':'Sound on')}
-$('#sound').onclick=()=>{sound.toggle();showSound()};showSound()
+function showSound(){$('#sound2').setAttribute('aria-checked',!sound.quiet())}
+$('#sound2').onclick=()=>{sound.toggle();showSound()};showSound()
 async function copy(value){try{await navigator.clipboard.writeText(value);toast('Copied')}catch{prompt('Copy your invitation',value)}}
 $('#copy').onclick=()=>copy(room.key)
 $('#share').onclick=async()=>{
@@ -233,6 +243,7 @@ $('#share').onclick=async()=>{
  await copy(url)
 }
 $('#pause').onclick=()=>{if(!room)show('paused')}
+$('#restart').onclick=()=>solo()
 $('#resume').onclick=()=>{last=performance.now();show('race')}
 onkeydown=e=>{
  if(screen==='home'&&e.code==='Enter'&&e.target===document.body){e.preventDefault();return solo()}
@@ -333,7 +344,10 @@ function play(dt,now){
   slot.dataset.item=face;slot.hidden=!mine.item;slot.classList.toggle('rolling',now<rolling)
   if(face){$('#fire path').setAttribute('d',icons[face]);slot.style.setProperty('--c',itemColours[face]);slot.setAttribute('aria-label','Use '+itemNames[mine.item])}
  }
- if(mine.air>.2&&!mine.trick&&mine.grounded===false&&!mine.lift&&lessons>0&&now-lastLesson>4000){lastLesson=now;lessons--;store('lessons',lessons);call(document.body.classList.contains('desk')?'Hold S to flip':'Hold drift to flip')}
+ // In the air the drift button is the flip button. It lights up only while a whole turn still fits before landing.
+ const up=mine.air>.2&&mine.grounded===false&&!mine.lift&&!mine.wreck&&!mine.done,fits=up&&!mine.trick&&mine.y+mine.vy*.75-G*.28>hill(mine.z+mine.v*.75),acts=$('#acts')
+ acts.classList.toggle('fly',fits||up&&!!mine.trick);acts.style.setProperty('--turn',mine.trick?mine.spun%(Math.PI*2)/(Math.PI*2)*100+'%':'0%')
+ if(fits&&!flipped&&now-lastLesson>4000){lastLesson=now;call(document.body.classList.contains('desk')?'Hold S to flip':'Hold to flip')}
  $('#acts').classList.toggle('charging',mine.charge>.42);$('#acts').style.setProperty('--stage',['#fff','#ffd98a','#ff7b2e','#ff3d7f'][stage(mine.charge)])
  set('#rounds',mine.rounds>1?String(mine.rounds):'')
  $('#health div').style.width=mine.health*100+'%';$('#health').classList.toggle('low',mine.health<.4)
@@ -360,9 +374,10 @@ function frame(now){
  if(screen==='race'){const a=performance.now();play(dt,now);panel?.frame(dt,performance.now()-a,now)}
  else if(screen!=='paused'&&now-lastMenu>60){idle=false;draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
 }
-let idle=false,lastMenu=0,lastTalk=0,rolling=0,callTimer,lastLesson=0,lessons=+(read('lessons')??4)
+let idle=false,lastMenu=0,lastTalk=0,rolling=0,callTimer,lastLesson=0,flipped=read('flipped')==='1'
 function call(text,bad){const e=$('#call');e.textContent=text;e.className='';void e.offsetWidth;e.className=bad?'on bad':'on';clearTimeout(callTimer);callTimer=setTimeout(()=>e.className='',1300)}
 function praise(e){
+ if(e.k==='stunt'&&!flipped){flipped=true;store('flipped','1')}
  const many=['','','Double ','Triple ']
  const text=e.k==='stunt'?(many[Math.min(3,e.n)]+(e.way?'backflip':'barrel roll')).replace(/^./,c=>c.toUpperCase()):e.k==='start'?'Perfect start':e.k==='draft'?'Slipstream':e.k==='turbo'&&e.n>1?(e.n>2?'Mega drift':'Drift boost'):e.k==='flop'?'Bad landing':e.k==='block'?'Blocked':null
  if(text)call(text,e.k==='flop')

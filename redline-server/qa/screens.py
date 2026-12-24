@@ -18,7 +18,7 @@ with sync_playwright() as p:
                 for c in B[i+1:]:
                     ox=min(a['r'],c['r'])-max(a['x'],c['x']);oy=min(a['b'],c['b'])-max(a['y'],c['y'])
                     if ox>4 and oy>4 and scr=='race':hit.append((name,scr,a['n'],c['n']))
-        look('home');tap('#garage');g.wait_for_timeout(100);look('garage');tap('#totune');look('tune');tap('#save');tap('#drivecar');tap('#settings');look('settings');tap('#done');tap('#friends');look('friends');tap('#multi .back');tap('#solo');g.wait_for_function("__g.elapsed>.5",timeout=30000);g.evaluate("__g.me.item=1;__g.me.rounds=3");g.wait_for_timeout(200);look('race');tap('#pause');look('paused');g.evaluate("__g.me.z=1e4;document.querySelector('#resume').click()");g.wait_for_function("__g.screen==='result'",timeout=30000);look('result');g.context.close()
+        look('home');tap('#garage');g.wait_for_timeout(100);look('garage');tap('#totune');look('tune');tap('#save');tap('#exit');tap('#settings');look('settings');tap('#done');tap('#friends');look('friends');tap('#exit');tap('#solo');g.wait_for_function("__g.elapsed>.5",timeout=30000);g.evaluate("__g.me.item=1;__g.me.rounds=3");g.wait_for_timeout(200);look('race');tap('#pause');look('paused');g.evaluate("__g.me.z=1e4;document.querySelector('#resume').click()");g.wait_for_function("__g.screen==='result'",timeout=30000);look('result');g.context.close()
     check('Every control is on screen or can be scrolled to',not out,out[:6]);check('Race controls never overlap',not hit,hit[:5]);check('Every control has a name for screen readers',not nolabel,list(nolabel))
     print('UNDER 44 px:',{f'{k[0]}/{k[1]}':v[0] for k,v in small.items()})
     # keyboard only

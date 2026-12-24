@@ -38,7 +38,7 @@ with sync_playwright() as p:
     g.evaluate("Object.assign(__g.me,{z:2590,v:50,health:0,wreck:2.4,fr:6,lr:-2,vy:7})");g.wait_for_function("__g.screen==='result'",timeout=20000);check('Finishing while tumbling gives a time',g.evaluate("__g.me.done>0"),g.inner_text('#outcome'))
     rows=g.evaluate("[...document.querySelectorAll('#times .ranking b')].map(e=>e.textContent)");check('Every driver has a result',len(rows)==5 and all('s' in r or r=='DNF' for r in rows),rows)
     # restart storms
-    for i in range(25):tap('#again');g.wait_for_timeout(25);g.evaluate("onkeydown(new KeyboardEvent('keydown',{code:'Escape'}))");g.wait_for_timeout(10);tap('#paused .back');tap('#garage');tap('.pick button:last-child');tap('#totune');tap('#save');tap('#drivecar');tap('.track button:last-child');tap('#solo')
+    for i in range(25):tap('#again');g.wait_for_timeout(25);g.evaluate("onkeydown(new KeyboardEvent('keydown',{code:'Escape'}))");g.wait_for_timeout(10);tap('#paused .back');tap('#garage');tap('.pick button:last-child');tap('#totune');tap('#save');tap('#exit');tap('.track button:last-child');tap('#solo')
     g.wait_for_timeout(1500);check('25 fast loops of race, pause, garage, tune, track',g.evaluate("__g.screen")=='race' and not g.errs,g.errs[:2])
     # stuck controls
     g.evaluate("""()=>{const o=(t,id,q)=>{const e=document.querySelector(q),r=e.getBoundingClientRect();(t==='pointerdown'?e:window).dispatchEvent(new PointerEvent(t,{pointerId:id,pointerType:'touch',clientX:r.left+r.width*.8,clientY:r.top+20,bubbles:true}))};window.__touch=o;o('pointerdown',11,'#pad');o('pointerdown',12,'[data-input=boost]');o('pointerdown',13,'[data-input=brake]')}""")
