@@ -9,7 +9,7 @@ console.log(String(execFileSync(process.execPath,[fileURLToPath(new URL('../scri
 assert.equal(String(read('physics.mjs')),readFileSync(new URL('./physics.mjs',import.meta.url),'utf8'),'server physics differs')
 // Phones refuse to race each other when `edition` differs, so it must move whenever the shared physics or the
 // messages do. The fingerprint only covers one scripted drive, and this covers the whole file.
-{const n=+/edition=(\d+)/.exec(read('rooms.js'))[1],h=createHash('sha256').update(read('physics.mjs')).digest('hex').slice(0,12),known={2:'7cb92475fed7'}
+{const n=+/edition=(\d+)/.exec(read('rooms.js'))[1],h=createHash('sha256').update(read('physics.mjs')).digest('hex').slice(0,12),known={3:'7cec1c919e82'}
 assert.equal(known[n],h,`physics.mjs changed: raise edition in rooms.js, then record ${n+1}: '${h}' here`)}
 // Every asset in the loader's list exists with the size and hash the loader expects, and nothing else is shipped.
 const list=JSON.parse(/const files=(\{.*?\})\n/.exec(read('assets.js'))[1]);const seen=new Set()

@@ -147,11 +147,11 @@ export function loadout(v){
  return Array.isArray(v)&&v.length===3&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=3)&&v[0]+v[1]+v[2]<=5?v.slice():[2,2,1]
 }
 export function grid(players){
- return players.map(({id,name,kit,bot,car},i)=>({
+ return players.map(({id,name,kit,bot,car,mind,react},i)=>({
   id,name,i,car:carId(car),gear:0,rpm:.13,shift:0,change:0,throttle:0,kit:loadout(kit),bot:!!bot,x:[0,-3.4,3.4,-6.5,6.5][i],z:0,v:0,vx:0,turn:0,y:hill(0),vy:0,pitch:0,roll:0,wp:0,wr:0,
   fuel:1,power:false,air:0,land:0,done:0,bumps:0,grounded:true,wheels:[0,0,0,0],press:[.25,.25,.25,.25],
   yaw:0,yr:0,hang:0,ax:0,ay:0,load:1,dazed:0,flip:0,drift:false,health:1,burn:0,spin:0,spinDir:1,slick:0,shield:0,wreck:0,ghost:0,item:0,rounds:0,reload:0,by:null,wrecks:0,wet:0,
-  rush:0,charge:0,draft:0,loop:0,spun:0,trick:0,hop:false,held:0,lift:0,storm:0,ram:0
+  mind:mind??i,react:react??0,rush:0,charge:0,draft:0,loop:0,spun:0,trick:0,hop:false,held:0,lift:0,storm:0,ram:0
  }))
 }
 // What the tyres stand on: packed road, loose verge, the mud round a pool, or the pool itself.
@@ -236,8 +236,10 @@ function tumble(w,a,dt){
  a.pitch*=exp(-dt*4);a.roll*=exp(-dt*4);a.wp=a.wr=0
 }
 // Every hit goes through here: shield first, then health, then a wreck.
-function hurt(w,a,amount,by){
+// `how` is the weapon, so the driver can be told who fired it and with what.
+function hurt(w,a,amount,by,how=0){
  if(a.ghost>0||a.wreck>0||a.done)return false
+ if(how&&by&&by!==a.id)say(w,'mark',a,{by,n:how})
  if(!a.bot&&w?.bots?.has(by))amount*=.55
  if(a.burn>.6)amount*=.6
  amount/=garage[a.car].tough
@@ -251,13 +253,13 @@ function hurt(w,a,amount,by){
  }
  return true
 }
-function blast(w,cars,x,z,y,radius,power,by){
+function blast(w,cars,x,z,y,radius,power,by,how=FIRE){
  w.events.push({k:'boom',x,z,y})
  for(const a of cars){
   const dx=a.x-x,dz=a.z-z,d=hypot(dx,dz)
   if(d>radius||abs(a.y-y)>4||a.done)continue
   const f=1-d/radius*.6
-  if(hurt(w,a,power*f,by)&&!a.wreck){a.burn=max(a.burn,1.2);shove(a,dx<0?-1:1,dz<0?-1:1,1.7*f);a.v*=1-.2*f;skid(a,dx)}
+  if(hurt(w,a,power*f,by,how)&&!a.wreck){a.burn=max(a.burn,1.2);shove(a,dx<0?-1:1,dz<0?-1:1,1.7*f);a.v*=1-.2*f;skid(a,dx)}
   else if(a.wreck===WRECK)topple(a,dx<0?-1:1,dz<0?-1:1,1.25*f)
  }
  for(const h of w.hazards)if(!h.gone&&h.kind==='barrel'&&hypot(h.x-x,h.z-z)<radius&&(h.x!==x||h.z!==z)){h.gone=true;blast(w,cars,h.x,h.z,hill(h.z),6,.42,by)}
@@ -275,7 +277,7 @@ export const drivers=[
 // The same answer for everyone, everywhere: a number from 0 to 1 for a driver and a moment.
 const luck=(i,n)=>((Math.imul(n*7919+i*104729+track.finish,1664525)+1013904223>>>0)%9973)/9973
 function think(a,cars,w,time,curve){
- const d=drivers[a.i%5],fast=clamp(a.v/50,.2,1.2)
+ const d=drivers[a.mind%5],fast=clamp(a.v/50,.2,1.2)
  // Read the road ahead: turn in from the outside and clip the inside of the bend.
  const look=a.v*.85,bend=(angle(a.z+look+9)-angle(a.z+look-9))/18,now=(angle(a.z+9)-angle(a.z-9))/18
  let aim=clamp(now*230,-3.6,3.6)*d.line-clamp((bend-now)*120,-1.8,1.8)*d.line+sin(a.z/90+a.i*2.1)*1.3+[-2.2,1.5,.1,-1.1,2.6][a.i%5],fire=false,ease=1
@@ -331,12 +333,12 @@ function think(a,cars,w,time,curve){
 export function update(cars,controls,time,dt=step,w=null){
  if(w){useTrack(w.track);if(!w.bots)w.bots=new Set(cars.filter(a=>a.bot).map(a=>a.id))}
  // Before the lights: remember how early each driver went for the boost.
- if(time<0){for(const a of cars)a.held=a.bot?[0,.7,0,.5,1.4][a.i]||0:controls[a.id]?.boost?a.held||-time:0;return}
+ if(time<0){for(const a of cars)a.held=a.bot?a.react||0:controls[a.id]?.boost?a.held||-time:0;return}
  for(const a of cars){
   if(a.done)continue
   const [engine,tyres]=a.kit,car=garage[a.car],grip=tyres+car.grip*.45
   const curve=(angle(a.z+3)-angle(a.z-3))/6
-  if(a.held){const h=a.held;a.held=0;if(h>.12&&h<1.05){a.v=11;burst(w,a,1.5,'start',{n:2})}else if(h>1.8){a.slick=1.1;say(w,'skid',a)}else a.rush=.5}
+  if(a.held){const h=a.held;a.held=0;if(h>.12&&h<1.05){a.v=11;burst(w,a,a.bot?1.35:1.5,'start',{n:2})}else if(h>1.8){a.slick=1.1;say(w,'skid',a)}else a.rush=.5}
   for(const k of ['burn','slick','shield','ghost','reload','rush','storm','ram'])a[k]=max(0,a[k]-dt)
   if(!a.wreck)a.health=min(1,a.health+dt*.022)
   if(a.wreck>0){
@@ -363,7 +365,7 @@ export function update(cars,controls,time,dt=step,w=null){
    const edge=clamp((abs(a.x)-6.5)/1.6,0,1),surf=surface(a.x,a.z)
    // Engine force falls as the gears get taller, the tyres cap it at low speed, and drag sets the top.
    // Rivals drive the same cars by the same rules. They are only as quick as their nerve.
-   const top=(car.top+engine*1.7)*(a.bot?drivers[a.i%5].nerve*input.ease*RIVAL:1),set=ratios[a.car],lug=set[set.length-1]
+   const top=(car.top+engine*1.7)*(a.bot?drivers[a.mind%5].nerve*input.ease*RIVAL:1),set=ratios[a.car],lug=set[set.length-1]
    const force=g=>{const x=min(1.05,a.v/set[g]);return (1.08-.62*(x-.78)**2)/set[g]}
    const cruise=5.6*car.pull*(1+engine*.035),pull=cruise*force(a.gear)/((1.08-.62*(top/lug-.78)**2)/lug),drag=cruise*(a.v/top)**2
    let accel=min(pull*a.throttle,14.2+grip*.5)*(1-(1-a.health)*.12-(a.burn?.3:0))-drag+(a.power?8.8*(1-(a.v/(top*1.75))**2):0)-edge*a.v*.12-a.wet*a.v*.8
@@ -455,7 +457,7 @@ export function update(cars,controls,time,dt=step,w=null){
     say(w,'shock',a);w.mines=w.mines.filter(m=>hypot(m.x-a.x,m.z-a.z)>17)
     for(const b of cars){
      const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);if(b===a||d>17||guarded(w,b))continue
-     const f=1.15-d/17;shove(b,dx<0?-1:1,dz<0?-1:1,1+1.4*f);b.vx+=(dx<0?-1:1)*(3+5*f);b.vy+=2+2*f;b.v*=1-.34*f;hurt(w,b,.1+.1*f,a.id);skid(b,dx)
+     const f=1.15-d/17;shove(b,dx<0?-1:1,dz<0?-1:1,1+1.4*f);b.vx+=(dx<0?-1:1)*(3+5*f);b.vy+=2+2*f;b.v*=1-.34*f;hurt(w,b,.1+.1*f,a.id,SHOCK);skid(b,dx)
     }
    }
    if(a.item===STORM){
@@ -470,7 +472,7 @@ export function update(cars,controls,time,dt=step,w=null){
   const tow=!a.done&&!a.wreck&&!a.lift&&a.v>30&&cars.some(b=>b!==a&&!b.done&&!b.wreck&&b.z-a.z>4&&b.z-a.z<24&&abs(b.x-a.x)<1.7&&abs(b.y-a.y)<2.5)
   a.draft=tow?a.draft+dt:a.draft<0?min(0,a.draft+dt):max(0,a.draft-dt*2)
   if(a.draft>1.05){a.draft=-2.2;burst(w,a,1.05,'draft')}
-  if(a.storm>0&&w&&a.storm<=4.4&&a.storm+dt>4.4){a.v*=.62;hurt(w,a,.12,a.by);skid(a,1);say(w,'zap',a)}
+  if(a.storm>0&&w&&a.storm<=4.4&&a.storm+dt>4.4){a.v*=.62;hurt(w,a,.12,a.by,STORM);skid(a,1);say(w,'zap',a)}
  }
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
   let a=cars[i],b=cars[j]
@@ -479,7 +481,7 @@ export function update(cars,controls,time,dt=step,w=null){
   if(abs(dz)>=4.05||abs(dx)>=2.78)continue
   if(w&&!a.ram!==!b.ram){
    const hero=a.ram?a:b,prey=a.ram?b:a
-   if(!guarded(w,prey)){const way=prey.x<hero.x?-1:1;shove(prey,way,prey.z<hero.z?-1:1,2.5);prey.vx+=way*5.5;prey.vy+=3.4;prey.v*=.68;hurt(w,prey,.24,hero.id);if(prey.wreck)topple(prey,way,1,1.5);else prey.ghost=.5;skid(prey,prey.x-hero.x);say(w,'smash',prey,{by:hero.id});continue}
+   if(!guarded(w,prey)){const way=prey.x<hero.x?-1:1;shove(prey,way,prey.z<hero.z?-1:1,2.5);prey.vx+=way*5.5;prey.vy+=3.4;prey.v*=.68;hurt(w,prey,.24,hero.id,RAM);if(prey.wreck)topple(prey,way,1,1.5);else prey.ghost=.5;skid(prey,prey.x-hero.x);say(w,'smash',prey,{by:hero.id});continue}
   }
   if(4.05-abs(dz)<2.78-abs(dx)){
    let front=dz>0?a:b,back=dz>0?b:a
@@ -499,7 +501,7 @@ export function update(cars,controls,time,dt=step,w=null){
    const closing=max(0,(b.vx-a.vx)*s),ma=garage[a.car].mass,mb=garage[b.car].mass,share=closing*1.12/(ma+mb)
    a.vx+=s*share*mb;b.vx-=s*share*ma
    if(closing>5){
-    say(w,'hit',a,{v:Math.round(closing)});{const p=min(1.7,closing*.085);a.wr+=s*p;b.wr-=s*p;a.vy+=p*.5;b.vy+=p*.5}
+    say(w,'hit',a,{v:Math.round(closing),of:b.id});{const p=min(1.7,closing*.085);a.wr+=s*p;b.wr-=s*p;a.vy+=p*.5;b.vy+=p*.5}
     const aHit=b.vx*-s<a.vx*s
     hurt(w,aHit?a:b,closing*.012,(aHit?b:a).id)
    }
@@ -514,7 +516,7 @@ export function update(cars,controls,time,dt=step,w=null){
   if(abs(m.x)>(closed(m.z)?7.6:14))m.life=0
   for(const a of cars)if(a.id!==m.by&&!a.done&&!a.wreck&&abs(a.z-m.z)<2.5&&abs(a.x-m.x)<1.75&&abs(a.y+.7-m.y)<2){
    m.life=0;w.events.push({k:'burst',x:m.x,z:m.z,y:m.y})
-   if(hurt(w,a,.34,m.by)&&!a.wreck){a.burn=2;a.v*=.8;shove(a,a.x<m.x?-.5:.5,-1.5,1.2);skid(a,a.x-m.x);say(w,'burn',a,{by:m.by})}
+   if(hurt(w,a,.34,m.by,FIRE)&&!a.wreck){a.burn=2;a.v*=.8;shove(a,a.x<m.x?-.5:.5,-1.5,1.2);skid(a,a.x-m.x);say(w,'burn',a,{by:m.by})}
    break
   }
   if(m.life>0)for(const h of w.hazards)if(!h.gone&&h.kind!=='slick'&&abs(h.z-m.z)<1.6&&abs(h.x-m.x)<1.5&&m.y-hill(h.z)<1.8){
@@ -529,14 +531,14 @@ export function update(cars,controls,time,dt=step,w=null){
   // Its wind is felt well before it arrives, so there is time to steer out of the way.
   for(const a of cars)if(a.id!==s.by&&!a.done&&!a.wreck&&!a.lift&&!a.ghost){const dz=s.z-a.z,dx=s.x-a.x,d=hypot(dx,dz);if(d<27&&d>5){const f=(1-d/27)**2;a.vx+=(dx/d*7+sin(s.age*5)*4)*f*dt;a.v=max(12,a.v-7*f*dt)}}
   for(const a of cars)if(a.id!==s.by&&abs(a.z-s.z)<7&&abs(a.x-s.x)<6.2&&!guarded(w,a)){
-   a.lift=LIFT;a.trick=a.spun=0;a.drift=false;a.charge=0;a.by=s.by;hurt(w,a,.14,s.by);if(a.wreck)a.lift=0;say(w,'lift',a,{by:s.by})
+   a.lift=LIFT;a.trick=a.spun=0;a.drift=false;a.charge=0;a.by=s.by;hurt(w,a,.14,s.by,TORNADO);if(a.wreck)a.lift=0;say(w,'lift',a,{by:s.by})
   }
   for(const h of w.hazards)if(!h.gone&&h.kind==='barrel'&&abs(h.z-s.z)<4&&abs(h.x-s.x)<6)h.gone=true
  }
  w.twisters=w.twisters.filter(s=>s.age<6.5&&s.z<finish+60)
  for(const m of w.mines){
   m.arm-=dt
-  if(m.arm<=0&&cars.some(a=>!a.done&&!a.wreck&&!a.ghost&&abs(a.z-m.z)<2.5&&abs(a.x-m.x)<1.9&&a.y-hill(m.z)<1.3)){m.gone=true;blast(w,cars,m.x,m.z,hill(m.z),5.2,.5,m.by)}
+  if(m.arm<=0&&cars.some(a=>!a.done&&!a.wreck&&!a.ghost&&abs(a.z-m.z)<2.5&&abs(a.x-m.x)<1.9&&a.y-hill(m.z)<1.3)){m.gone=true;blast(w,cars,m.x,m.z,hill(m.z),5.2,.5,m.by,MINE)}
  }
  w.mines=w.mines.filter(m=>!m.gone)
  for(const e of w.events)if(e.k==='wreck'&&!e.paid){e.paid=1;const a=cars.find(c=>c.id===e.by);if(a)a.wrecks++}

@@ -1,4 +1,4 @@
-import {draw,warm,resetView,setTrack,setView,views,setQuality,paced,rest,retry,vitals,fit} from './scene.js'
+import {hunt,bake,draw,warm,resetView,setTrack,setView,views,setQuality,paced,rest,retry,vitals,fit} from './scene.js'
 import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track,hill,G} from './physics.mjs'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
@@ -109,20 +109,26 @@ document.addEventListener('pointerdown',e=>swipe=(screen==='home'||screen==='car
 document.addEventListener('pointerup',e=>{if(!swipe)return;const x=e.clientX-swipe[0],y=e.clientY-swipe[1];swipe=null;if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.6)(screen==='home'?pickTrack:pickCar)(x<0?1:-1)})
 function launch(gridCars,id,n){
  course=trackId(n);setTrack(course);world=newWorld(course);world.now=0;shoot=false;beeps=0
- resetView();retry();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
+ foe=null;hunt(null);resetView();retry();cars=gridCars;me=id;carry=0;elapsed=-3;deadline=150;nextInput=0;latest=performance.now();last=latest
  show('race')
  set('#tip',matchMedia('(pointer:coarse)').matches?'Hold boost on 1 for a perfect start':'Hold Space on 1 for a perfect start');set('#keys','A D steer　S drift　Space boost　F fire　C camera'+(room?'　M mic':'　Esc pause'))
 }
 function solo(){
- launch(grid(['You','Flint','Jade','Cobalt','Axle'].map((name,i)=>({name,id:'solo'+i,car:i?others(ride)[i-1]:ride,bot:i>0,kit:i?[2,1,2]:kit}))),'solo0',course)
+ // New places on the grid, new moods and new reactions every race, so nobody owns the start.
+ const mix=a=>{for(let i=a.length;i>1;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+ const order=mix([1,2,3,4]),moods=mix([0,1,2,3,4]),starts=mix([Math.random()<.85?.6:0,Math.random()<.4?.7:1.3,1.3,0]),names=['You','Flint','Jade','Cobalt','Axle']
+ launch(grid([0,...order].map((k,i)=>({name:names[k],id:'solo'+k,car:k?others(ride)[k-1]:ride,bot:k>0,kit:k?[2,1,2]:kit,mind:moods[i],react:i?starts[i-1]:0}))),'solo0',course)
 }
 $('#solo').onclick=solo
 const clock=t=>t?t.toFixed(2)+' s':'DNF'
+let podium=null
 function result(states){
  let ranking=states.slice().sort((a,b)=>(a.done||999)-(b.done||999)||b.z-a.z)
  let idx=ranking.findIndex(c=>c.id===me),mine=ranking[idx]
  if(!mine)return
  show('result')
+ // The cars pull up just past the line, and the result is shown over them. It used to cut back to the start.
+ podium=grid([mine,...ranking.filter(a=>a!==mine)].map(({id,car,bot,i})=>({id,car:car??i,bot})));podium.forEach((a,i)=>{a.z=track.finish+(i?9+i*4.5:3);a.x=[0,-4.6,4.4,-7.4,7.6][i];a.y=hill(a.z)});resetView()
  set('#outcome',!mine.done?'Time up':idx===0?'Victory':('P'+(idx+1)+' / '+ranking.length))
  $('#times').replaceChildren()
  ranking.forEach((a,i)=>addRow('#times',(i+1)+'　'+a.name+(room&&a.id===me?' · You':'')+(a.wrecks?'　'+a.wrecks+(a.wrecks>1?' wrecks':' wreck'):''),clock(a.done),a.i).classList.toggle('mine',a.id===me))
@@ -331,6 +337,8 @@ function play(dt,now){
   if(e.i===mine.i)praise(e)
   if(e.k==='pick'&&e.i===mine.i&&e.n)rolling=now+720
   if(e.k==='twister'&&e.i!==mine.i)call('Tornado',true)
+  if(e.k==='mark'||e.k==='wreck'&&e.by&&e.i===mine.i)grudge(e)
+  if(e.k==='wreck'&&foe&&e.by===me&&cars.find(c=>c.i===e.i)?.id===foe.id){call('Payback');foe=null;hunt(null)}
   if(e.k==='wreck'){const by=cars.find(c=>c.id===e.by),who=cars.find(c=>c.i===e.i);if(who)toast(by&&by!==who?(by===mine?'You':by.name)+' wrecked '+(who===mine?'you':who.name):who===mine?'Wrecked':who.name+' wrecked')}
  }
  world.events=[]
@@ -353,7 +361,7 @@ function play(dt,now){
  $('#health div').style.width=mine.health*100+'%';$('#health').classList.toggle('low',mine.health<.4)
  const ahead=cars.filter(a=>a!==mine&&(a.done?(!mine.done||a.done<mine.done):!mine.done&&(a.goal?a.goal.z:a.z)>(mine.goal?mine.goal.z:mine.z))).length
  set('#position b',String(ahead+1));set('#position span','/'+cars.length)
- set('#count',mine.done?'Finished':elapsed<0?String(Math.ceil(-elapsed)):elapsed<.6?'GO':'')
+ track_(mine);set('#count',mine.done?'Finished':elapsed<0?String(Math.ceil(-elapsed)):elapsed<.6?'GO':'')
  $('#tip').hidden=elapsed>1.2&&!mine.done
  if(mine.done)set('#tip','Waiting for the remaining drivers')
  $('#line div').style.width=Math.min(100,mine.z/finish*100)+'%'
@@ -372,9 +380,22 @@ function frame(now){
  // The gaps between frames that drew nothing show how fast this screen can go at all.
  if(idle)rest(dt);idle=screen!=='race'&&screen!=='paused'
  if(screen==='race'){const a=performance.now();play(dt,now);panel?.frame(dt,performance.now()-a,now)}
- else if(screen!=='paused'&&now-lastMenu>60){idle=false;draw(now*.001,dt,preview,'me',true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
+ else if(screen!=='paused'&&now-lastMenu>60){bake();idle=false;draw(now*.001,dt,screen==='result'&&podium?podium:preview,screen==='result'&&podium?podium[0].id:'me',screen==='result'&&podium?'podium':true);lastMenu=now;if(room)speakers();if(screen==='cars')sound.show(ride,now*.001)}
 }
 let idle=false,lastMenu=0,lastTalk=0,rolling=0,callTimer,lastLesson=0,flipped=read('flipped')==='1'
+// Whoever hits you is named, marked above their car and tracked by distance, so you can go after them.
+let foe=null
+function grudge(e){
+ const by=cars.find(c=>c.id===e.by),who=cars.find(c=>c.i===e.i);if(!by||!who||by===who)return
+ if(who.id===me){foe={id:by.id,until:elapsed+14};hunt(by.id)
+  const el=$('#foe');el.style.setProperty('--n',colours[by.i]);set('#foe b',by.name);if(e.n)el.querySelector('path').setAttribute('d',icons[e.n]);el.classList.remove('new');void el.offsetWidth;el.classList.add('new')
+ }else if(by.id===me&&e.n)call(who.name+' hit')
+}
+function track_(mine){
+ const a=foe&&cars.find(c=>c.id===foe.id),el=$('#foe');if(foe&&(!a||a.done||mine.done||elapsed>foe.until)){foe=null;hunt(null)}
+ el.hidden=!foe;if(!foe)return
+ const d=Math.round(a.z-mine.z);set('#foe span',(d<0?'▼ ':'▲ ')+Math.abs(d)+' m')
+}
 function call(text,bad){const e=$('#call');e.textContent=text;e.className='';void e.offsetWidth;e.className=bad?'on bad':'on';clearTimeout(callTimer);callTimer=setTimeout(()=>e.className='',1300)}
 function praise(e){
  if(e.k==='stunt'&&!flipped){flipped=true;store('flipped','1')}
