@@ -1,7 +1,7 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Redline phone check</title>
 <style>body{margin:0;padding:24px 20px 40px;font:16px/1.5 system-ui;background:#18100d;color:#fff4de;max-width:560px}h1{font-size:24px;margin:0 0 4px}p{margin:0 0 16px;color:#dbc9b7}
 li{list-style:none;padding:12px 0;border-top:1px solid #ffffff1f}ul{padding:0;margin:0 0 20px}b{display:block}small{color:#dbc9b7;font-size:14px}.ok b::before{content:"✓ ";color:#8fd18a}.bad b::before{content:"✕ ";color:#ff8a6b}.wait b::before{content:"… "}
-button,a.go{display:block;width:100%;box-sizing:border-box;min-height:50px;border:0;border-radius:12px;font:600 17px system-ui;background:#ffbf4e;color:#24150c;margin:0 0 10px;text-align:center;line-height:50px;text-decoration:none}a.go{background:#ffffff1a;color:#fff4de}</style>
+[hidden]{display:none!important}button,a.go{display:block;width:100%;box-sizing:border-box;min-height:50px;border:0;border-radius:12px;font:600 17px system-ui;background:#ffbf4e;color:#24150c;margin:0 0 10px;text-align:center;line-height:50px;text-decoration:none}a.go{background:#ffffff1a;color:#fff4de}</style>
 <h1>Redline phone check</h1><p>Takes about 15 seconds. Do it once on Wi-Fi and once on mobile data.</p><ul id=list></ul><button id=copy hidden>Send result</button><a class=go href="./index.html">Play</a>
 <script type=module>
 const $=q=>document.querySelector(q),wait=ms=>new Promise(r=>setTimeout(r,ms)),report=[]

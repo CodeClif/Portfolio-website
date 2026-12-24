@@ -32,7 +32,7 @@ with sync_playwright() as p:
         t=h.evaluate("async k=>{const o=await player('Fifth',k);await until(()=>o.error,20000);return o.error?.message}",r);check('Fifth player refused with a reason',t and 'full' in t.lower(),t)
         g.evaluate(A("H.link.start();await until(()=>H.start)"));t=h.evaluate("async k=>{G[0].link.close();const o=await player('Late',k);await until(()=>o.error,20000);return o.error?.message}",r);check('Joining a running race refused with a reason',t and 'progress' in t.lower(),t)
         n=g.evaluate(A("await until(()=>H.roster.players.length===3,20000);await until(()=>H.frame.cars.length===3);return [H.roster.players.map(p=>p.name).join(),H.frame.cars.length,H.frame.t]"));check('Leaving in the countdown removes only that player',n[1]==3 and n[2]<3,n)
-        sync=h.evaluate(A("return Math.abs(G[1].last-G[2].last)"));check('Start reaches guests together',sync<60,f'{sync:.0f} ms apart')
+        sync=h.evaluate(A("await until(()=>G[1].last&&G[2].last);return Math.abs(G[1].last-G[2].last)"));check('Start reaches guests together',sync<60,f'{sync:.0f} ms apart')
         g.evaluate(A("H.link.close()"));t=h.evaluate(A("await until(()=>G[1].error&&G[2].error,25000);return [G[1].error?.message,G[2].error?.message]"));check('Host leaves mid-race: guests are told',all(x and 'host' in x.lower() for x in t),t)
         check('No script errors',not g.evaluate('errs') and not h.evaluate('errs'),(g.evaluate('errs')+h.evaluate('errs'))[:3]);g.context.close();h.context.close()
     if only in('','races'):
