@@ -1,6 +1,6 @@
-"""Layout, touch sizes, keyboard and contrast on seven screen sizes. Emulated sizes, not devices."""
+"""Layout, touch sizes, keyboard and contrast on a range of screen sizes. Emulated sizes, not devices."""
 from harness import *
-SIZES=[('small phone',320,568,1),('Android 360',360,640,1),('phone',390,743,1),('tall phone',412,915,1),('small landscape',568,320,1),('landscape',844,390,1),('tablet',820,1180,1),('tablet landscape',1180,820,1),('laptop',1366,768,0),('narrow window',430,780,0)]
+SIZES=[('oldest phone, tall',320,480,1),('340 wide',340,700,1),('355 wide',355,700,1),('356 wide',356,700,1),('small phone',320,568,1),('Android 360',360,640,1),('phone',390,743,1),('tall phone',412,915,1),('small landscape',568,320,1),('landscape',844,390,1),('tablet',820,1180,1),('tablet landscape',1180,820,1),('laptop',1366,768,0),('narrow window',430,780,0)]
 BOX="""()=>{const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&!e.closest('[hidden]')&&+s.opacity>0};const out=[];
 for(const e of document.querySelectorAll('button,a,input,#pad')){if(!vis(e))continue;const r=e.getBoundingClientRect();out.push({n:e.id||e.getAttribute('aria-label')||e.textContent.trim().slice(0,18),w:Math.round(r.width),h:Math.round(r.height),x:Math.round(r.left),y:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom),label:!!(e.getAttribute('aria-label')||e.textContent.trim()||e.labels?.length||e.placeholder)})}return out}"""
 with sync_playwright() as p:

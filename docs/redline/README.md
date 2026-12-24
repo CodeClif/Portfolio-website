@@ -30,7 +30,7 @@ Perfect start: press and hold boost as the countdown shows 1.
 
 The game needs WebGL 2 and JavaScript modules. It has raced in Chrome 159 and Firefox 162 on Linux, and in
 WebKitGTK 2.52, which shares its engine with Safari but is not Safari. No phone, tablet, Mac or Windows
-machine has been tested yet. See `release-candidate-2.md` for exactly what was run.
+machine has been tested yet. See `release-candidate-3.md` for exactly what was run.
 
 ## Known limits
 

@@ -7,6 +7,10 @@ import {fileURLToPath} from 'node:url'
 const race=fileURLToPath(new URL('../public/race/',import.meta.url)),read=f=>readFileSync(race+f)
 console.log(String(execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/redline-stamp.mjs',import.meta.url)),'--check'])).trim())
 assert.equal(String(read('physics.mjs')),readFileSync(new URL('./physics.mjs',import.meta.url),'utf8'),'server physics differs')
+// Phones refuse to race each other when `edition` differs, so it must move whenever the shared physics or the
+// messages do. The fingerprint only covers one scripted drive, and this covers the whole file.
+{const n=+/edition=(\d+)/.exec(read('rooms.js'))[1],h=createHash('sha256').update(read('physics.mjs')).digest('hex').slice(0,12),known={2:'7cb92475fed7'}
+assert.equal(known[n],h,`physics.mjs changed: raise edition in rooms.js, then record ${n+1}: '${h}' here`)}
 // Every asset in the loader's list exists with the size and hash the loader expects, and nothing else is shipped.
 const list=JSON.parse(/const files=(\{.*?\})\n/.exec(read('assets.js'))[1]);const seen=new Set()
 for(const [f,[size,hash]] of Object.entries(list)){const b=read('assets/'+f);assert.equal(b.length,size,f);assert.equal(createHash('sha256').update(b).digest('hex').slice(0,8),hash,f);seen.add(f)}

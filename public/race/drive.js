@@ -125,8 +125,13 @@ function result(states){
 }
 $('#again').onclick=()=>room?room.back():solo()
 function status(text){set('#status',text)}
+const typed=()=>$('#code').value.toUpperCase().replace(/[ -]/g,'')
+// After a failed join the same button offers another go. Each try is a fresh connection.
+let patience
+function joinLook(again){set('#join',again?'Retry':'Join')}
+$('#code').oninput=()=>joinLook(false)
 function hangup(){
- generation++;room?.close();sound.talking(false);room=null;roster=[];busy=false;$('#create').disabled=$('#join').disabled=false
+ generation++;clearTimeout(patience);joinLook(false);room?.close();sound.talking(false);room=null;roster=[];busy=false;$('#create').disabled=$('#join').disabled=false
  micLook(false);$('#listen').classList.remove('off');$('#speakers').replaceChildren()
  if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 }
@@ -137,7 +142,7 @@ $('#friends').onclick=()=>{status("Host stays online. Direct connections may rev
 // A frame from a host is only used when every number in it is a sensible number.
 const num=v=>Number.isFinite(v)&&Math.abs(v)<1e5,sane=m=>num(m.t)&&['cars','shots','mines','winds','used','gone'].every(k=>Array.isArray(m[k])&&m[k].length<300&&m[k].flat().every(num))&&m.cars.every(r=>r.length===34)&&Array.isArray(m.events)&&m.events.length<400&&m.events.every(e=>typeof e?.k==='string'&&num(e.x)&&num(e.y)&&num(e.z))
 function events(m){
- if(m.type==='error'){fault(m.message);hangup();show('multi');status(m.message);return}
+ if(m.type==='error'){fault(m.message);hangup();show('multi');status(m.message);joinLook(m.retry&&valid(typed()));return}
  if(m.type==='notice')toast(m.message)
  if(m.type==='mic'){micLook(m.on);toast(m.on?'Mic on. Friends can hear you':'Mic off');sound.talking(m.on)}
  if(m.type==='roster'){
@@ -163,16 +168,17 @@ function events(m){
 }
 async function openRoom(create){
  if(busy)return
- let invite=create?'':$('#code').value.toUpperCase().replace(/[ -]/g,'')
+ let invite=create?'':typed()
  if(!create&&!valid(invite))return status('Enter the eight characters from your invite.')
  name=$('#name').value.trim();store('name',name)
- busy=true;$('#create').disabled=$('#join').disabled=true;status(create?'Opening room…':'Connecting to host…')
+ busy=true;$('#create').disabled=$('#join').disabled=true;joinLook(false);status(create?'Opening room…':'Connecting to host…')
+ patience=setTimeout(()=>{if(busy&&!roster.length)status(create?'Still opening. Weak networks take longer.':'Still trying. This can take 20 seconds on a weak network.')},6000)
  const attempt=++generation
  try{
   const link=await connect(invite,{name:name||(create?'Host':'Driver'),kit,car:ride},m=>{if(generation===attempt)events(m)})
   if(generation!==attempt)return link.close()
   room=link
- }catch(e){if(generation===attempt){hangup();status(e.message)}}
+ }catch(e){if(generation===attempt){hangup();status(e.message);joinLook(!create)}}
 }
 $('#create').onclick=()=>openRoom(true);$('#join').onclick=()=>openRoom(false)
 $('#start').onclick=()=>room?.start()

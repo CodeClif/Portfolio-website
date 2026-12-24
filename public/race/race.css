@@ -170,3 +170,5 @@ header .row{align-items:center}
 @media(prefers-reduced-motion:reduce){#call.on{animation:none;opacity:1}}
 #acts.charging [data-input=brake]{box-shadow:0 0 0 3px var(--stage),0 0 24px var(--stage)}#fire.rolling{filter:saturate(.8);opacity:.9}
 #boot{padding:0 28px;text-align:center;line-height:1.5}
+/* Phones narrower than 356 px: the steering pad gives up exactly the width it would share with the buttons. */
+@media(orientation:portrait) and (max-width:355px){#acts{gap:8px}#acts button,#fire{width:68px!important;height:68px!important}#pad{width:calc(100vw - 2*var(--edge) - 152px)}}
