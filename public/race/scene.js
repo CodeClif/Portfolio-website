@@ -5,6 +5,19 @@ import {icons,itemColours} from "./icons.js"
 import {load,upgrade} from "./assets.js"
 const $=s=>document.querySelector(s),canvas=$('canvas')
 const {sin,cos,PI,abs,min,max,pow,exp}=Math, V=(...v)=>new T.Vector3(...v),clamp=T.MathUtils.clamp
+// Headlamps: a bright middle inside a wide soft spill, no hard rim, dark just ahead of the bumper and fading with
+// distance. The road takes a glancing beam and a car ahead takes it square on, so upright faces get a share of it.
+{const C=T.ShaderChunk,a=C.lights_pars_begin,i=a.indexOf('void getSpotLightInfo'),j=a.indexOf('#endif',i)
+C.lights_pars_begin=a.slice(0,i)+`void getSpotLightInfo(const in SpotLight spotLight,const in vec3 geometryPosition,out IncidentLight light){
+ vec3 r=geometryPosition-spotLight.position,f=-spotLight.direction,up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz,s=normalize(cross(f,up)),u=cross(s,f);
+ light.direction=normalize(-r);light.color=vec3(0.);light.visible=false;
+ float z=dot(r,f);if(z<1.||z>spotLight.distance)return;
+ float x=dot(r,s)/z,y=dot(r,u)/z,lo=min(y,0.),hi=max(y,0.);
+ float core=exp(-x*x*22.-lo*lo*120.-hi*hi*60.),wide=exp(-x*x*3.4-lo*lo*20.-hi*hi*22.)*.27,k=(core+wide)*smoothstep(1.5,11.,z)*(1.-smoothstep(.62,1.,z/spotLight.distance))/(1.+z*z*.0011);
+ light.color=spotLight.color*k;light.visible=k>.0005;
+}
+`+a.slice(j)
+C.lights_fragment_begin=C.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometryPosition, directLight );','getSpotLightInfo( spotLight, geometryPosition, directLight );directLight.color*=mix(.22,1.,smoothstep(.3,.9,dot(geometryNormal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz)));')}
 // Graphics levels. px caps the pixels drawn, not the screen size; Ultra follows the display itself.
 const levels={
  low:{march:7,px:5.2e5,dpr:1.25,samples:0,shadow:1024,every:2,far:150,bloom:false,grass:.22,plants:.5,leaves:22,spray:.5,rear:false,mirror:false,aniso:2,pack:0},
@@ -260,6 +273,23 @@ const sky=new T.Mesh(new T.SphereGeometry(340,30,18),new T.ShaderMaterial({
  fragmentShader:`varying vec3 v;uniform vec3 low,high,puffs,halo;uniform float stars;uniform vec3 sunAt;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float n(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
+ // One star at a random place in some of the cells, never smaller than a pixel so it does not flicker.
+ float field(vec2 p,float px,float share){vec2 i=mod(floor(p),251.),f=fract(p)-.5;float h=hash(i);if(h<share)return 0.;vec2 o=vec2(hash(i+7.),hash(i+19.))*.6-.3;float r=max(.045,px*.9),b=hash(i+31.);return smoothstep(r*1.5,r*.35,length(f-o))*(.12+b*b*b*1.7)*min(1.,.045/r+.3);}
+ vec3 night(vec3 d,float a,float vapour){
+  float up=clamp(d.y,0.,1.),lift=smoothstep(.03,.22,up);
+  vec3 c=pow(mix(low,high,pow(smoothstep(-.02,.55,d.y),.62)),vec3(2.2))*1.12;
+  c+=halo*(exp(-a*3.4)*.055+exp(-a*13.)*.22);
+  vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));float px=length(fwidth(g))*.75;
+  float band=dot(d,normalize(vec3(.66,-.52,-.30)))+.05,way=exp(-band*band*24.)*(.35+.65*n(g*5.+3.))*(.45+.75*n(g*13.)),rift=smoothstep(.42,.72,n(g*vec2(7.,9.)+20.))*exp(-band*band*160.);
+  way*=1.-.75*rift;c+=way*vec3(.020,.024,.040)*lift;
+  float veil=smoothstep(.46,.78,vapour)*smoothstep(.02,.16,up)*.8;
+  float s=field(g*44.,px*44.,.90)*1.15+field(g*105.+9.,px*105.,.86-way*.45)*.5;
+  c+=s*lift*(1.-veil)*smoothstep(.05,.13,a)*mix(vec3(.72,.84,1.15),vec3(1.12,1.,.80),hash(floor(g*44.)+3.))*1.25;
+  c=mix(c,pow(puffs,vec3(2.2))*(.45+3.2*exp(-a*4.)),veil*.42);
+  vec3 m=normalize(sunAt),e=normalize(cross(vec3(0.,1.,0.),m));vec2 q=vec2(dot(d,e),dot(d,cross(m,e)))/.031;float disc=smoothstep(1.,.95,length(q))*step(0.,dot(d,m));
+  if(disc>0.)c=mix(c,vec3(1.75,1.70,1.52)*(1.-.42*smoothstep(.42,.72,n(q*1.7+4.)*.7+n(q*4.+1.)*.3))*(1.-.28*dot(q,q)),disc*(1.-veil*.6));
+  return mix(c,pow(low,vec3(2.2))*.62,smoothstep(0.,-.12,d.y));
+ }
  void main(){
  vec3 d=normalize(v);
  vec2 q=d.xz/max(.02,d.y)*.88;
@@ -270,7 +300,9 @@ const sky=new T.Mesh(new T.SphereGeometry(340,30,18),new T.ShaderMaterial({
  col+=dotStar*stars*step(.991,hash(cell+floor(d.z*9.)))*smoothstep(.12,.4,d.y)*hash(cell+3.);
  float a=length(d-normalize(sunAt));
  col+=halo*exp(-a*3.2)+stars*vec3(.95,.95,.86)*smoothstep(.045,.040,a);
- col=mix(col,low*.55,smoothstep(0.,-.12,d.y));gl_FragColor=vec4(pow(max(col,0.),vec3(2.2))*1.12,1.);}`
+ col=mix(col,low*.55,smoothstep(0.,-.12,d.y));col=pow(max(col,0.),vec3(2.2))*1.12;
+ if(stars>.5)col=night(d,a,vapour);
+ gl_FragColor=vec4(col,1.);}`
 }))
 // Drawn after the solid world, so the clouds are only worked out where sky really shows.
 sky.renderOrder=6;scene.add(sky)
@@ -616,12 +648,14 @@ const puffMap=(()=>{
 function billows(m,flame){
  m.uniforms.cloud.value=puffMap
  m.vertexShader=m.vertexShader.replace('attribute vec4 at,tone;','attribute vec4 at,tone;attribute vec2 own;varying vec2 st2;').replace('at.w*3.','own.x*6.283+own.y*.9').replace('at.w*3.','own.x*6.283+own.y*.9').replace('st=uv;','st=uv;st2=own;')
- m.fragmentShader='uniform sampler2D cloud;varying vec2 st,st2;varying vec4 k;void main(){vec4 q=texture2D(cloud,st);float u=st2.y;'+(flame?
+ m.uniforms.nightfall=nightfall;m.fragmentShader='uniform sampler2D cloud;uniform float nightfall;varying vec2 st,st2;varying vec4 k;void main(){vec4 q=texture2D(cloud,st);float u=st2.y;'+(flame?
   'float e=q.r-u*.62+.10,a=smoothstep(.0,.26,e)*k.a;float hot=clamp(e*1.9+.25-u*.5,0.,1.);vec3 c=mix(vec3(.50,.045,.004),vec3(2.1,.52,.05),smoothstep(.1,.6,hot));c=mix(c,vec3(3.4,2.2,.85),smoothstep(.62,1.,hot));if(k.r<k.b*2.4)c=k.rgb*3.2;gl_FragColor=vec4(c*a,a*(k.r<k.b*2.4?.0:.62));}':
-  'float a=smoothstep(-.14*u,.42+.26*u,q.r-u*.28)*k.a;gl_FragColor=vec4(k.rgb*mix(.42,1.75,q.g),a);}')
+  'float a=smoothstep(-.14*u,.42+.26*u,q.r-u*.28)*k.a;gl_FragColor=vec4(k.rgb*nightfall*mix(.42,1.75,q.g),a);}')
  if(flame){m.blending=T.CustomBlending;m.blendSrc=T.OneFactor;m.blendDst=T.OneMinusSrcAlphaFactor;m.blendEquation=T.AddEquation}
 }
 let airX=0
+// Smoke and dust have no light of their own, so they darken with the track.
+const nightfall={value:1}
 function pool(n,blending,o={}){
  const {pull=0,near=[5.5,13],puffy=false,solid=false,map=cloud,stretch=0}=o,c3=stretch?new T.InstancedBufferAttribute(new Float32Array(n*3),3):null
  const g=new T.InstancedBufferGeometry().copy(panel),items=Array.from({length:n},()=>({age:9,life:1,p:V(),v:V(),c:new T.Color()}))
@@ -660,7 +694,7 @@ const beads=tex(256,256,c=>{
 }),bead=tex(32,32,c=>{const g=c.createRadialGradient(16,16,1,16,16,14);g.addColorStop(0,'#fff');g.addColorStop(.55,'#fffc');g.addColorStop(1,'#fff0');c.fillStyle=g;c.fillRect(0,0,32,32)})
 const hot=pool(240,T.AdditiveBlending,{pull:15,near:[1.6,3.6],solid:true,map:bead,stretch:.55}),fire=pool(280,T.AdditiveBlending,{puffy:true,near:[3.5,10]}),soots=pool(190,T.NormalBlending,{puffy:true,near:[3,8.5]}),spray=pool(260,T.NormalBlending,{pull:12,near:[2.6,6],solid:true,map:beads,stretch:.10}),drip=pool(260,T.NormalBlending,{pull:14,near:[2.2,5],solid:true,map:bead,stretch:.32}),mist=pool(90,T.NormalBlending,{pull:1.2,near:[4,9],solid:true}),sprayTone=new T.Color(.86,.72,.58),rnd=(a=1)=>(Math.random()-.5)*2*a
 const flash=new T.PointLight(0xff8a35,0,34,1.4);scene.add(flash)
-const beamLight=new T.SpotLight(0xffe2b0,0,95,.5,.75,.9);scene.add(beamLight,beamLight.target)
+const beamLight=new T.SpotLight(0xffecd2,0,120,.5,.75,.9);scene.add(beamLight,beamLight.target)
 // Flying metal and clods: they arc, bounce and roll to a stop.
 const chunks_=(()=>{
  const n=110,m=new T.InstancedMesh(cube,new T.MeshStandardMaterial({roughness:.7,metalness:.25}),n),items=Array.from({length:n},()=>({age:9,life:1,p:V(),v:V(),s:V(),r:new T.Euler(),w:V()})),o=new T.Object3D();let cursor=0
@@ -845,9 +879,9 @@ function weather(t,dt,w){
  const z=me.z,near=w?w.twisters.filter(s=>s.z>z-60&&s.z<z+300):[]
  gloom+=((near.length||me.storm>0?1:0)-gloom)*(1-exp(-dt*(near.length||me.storm>0?1.7:.55)));strike*=exp(-dt*7);if(strike<.25)bolt.visible=false
  if(abs(gloom-shown)>.004||gloom<.004&&shown){
-  if(gloom<.004)gloom=0;shown=gloom;const u=sky.material.uniforms,g=gloom,mix3=(k,c)=>u[k].value.setRGB(...look[k].map((v,i)=>v*(1-g)+c[i]*g*(look.stars?.4:1)),T.LinearSRGBColorSpace)
+  if(gloom<.004)gloom=0;shown=gloom;const u=sky.material.uniforms,g=gloom,mix3=(k,c)=>u[k].value.setRGB(...look[k].map((v,i)=>v*(1-g)+c[i]*g*(look.stars?[.20,.27,.42][i]:1)),T.LinearSRGBColorSpace)
   mix3('low',[.40,.33,.27]);mix3('high',[.12,.12,.14]);mix3('puffs',[.24,.21,.20]);mix3('halo',[.05,.04,.03]);sun.intensity=look.power*(1-(look.stars?.35:.74)*g);scene.environmentIntensity=look.sky*(1-(look.stars?.12:.42)*g)
-  scene.fog.color.set(look.fog).lerp(stormHaze,g*.8);water.uniforms.haze.value.copy(scene.fog.color);horizon.material.color.set(look.skyline).multiplyScalar(1-.80*g)
+  scene.fog.color.set(look.fog).lerp(look.stars?nightHaze:stormHaze,g*.8);water.uniforms.haze.value.copy(scene.fog.color);horizon.material.color.set(look.skyline).multiplyScalar(1-(look.stars?.45:.80)*g)
  }
  if(!near.length)flotsam.visible=false
  twisters.forEach((g,i)=>{
@@ -865,7 +899,7 @@ function weather(t,dt,w){
  for(const m of waves){m.age+=dt;const k=m.age/.62;m.visible=k<1;if(k<1){const r=17*(1-(1-k)**2.4);m.scale.set(r,r*.42,r);m.material.uniforms.k.value=k}}
  padGlow.uniforms.t.value=t;jetTime.value=t%50;soaked.value+=((me.storm>0?1:0)-soaked.value)*(1-exp(-dt*(me.storm>0?1.6:.35)))
 }
-const stormGrey=new T.Color(.075,.078,.09),stormHaze=new T.Color(0x5d4c3f),dustLit=new T.Color().setRGB(.50,.335,.215,T.LinearSRGBColorSpace),dustShade=new T.Color().setRGB(.088,.060,.043,T.LinearSRGBColorSpace),debris=new T.Color(.25,.15,.09),sparkTones=[null,0xffd98a,0xff7b2e,0xff3d7f]
+const stormGrey=new T.Color(.075,.078,.09),stormHaze=new T.Color(0x5d4c3f),nightHaze=new T.Color(0x161c29),dustLit=new T.Color().setRGB(.50,.335,.215,T.LinearSRGBColorSpace),dustShade=new T.Color().setRGB(.088,.060,.043,T.LinearSRGBColorSpace),debris=new T.Color(.25,.15,.09),sparkTones=[null,0xffd98a,0xff7b2e,0xff3d7f]
 const mineGeo=(()=>{const b=batch();b.tube(iron,.62,[0,0,0],[0,.2,0]);b.tube(black,.42,[0,.2,0],[0,.31,0]);for(let i=0;i<6;i++)b.box(alloy,cos(i*PI/3)*.62,.13,sin(i*PI/3)*.62,.17,.17,.17,0,-i*PI/3);return b.build(new T.Group()).geometry})()
 const redEye=basic({color:0xff3020}),shots=Array.from({length:10},()=>{const m=mesh(scene,new T.SphereGeometry(.36,10,8),basic({color:0xfff0b0,fog:false}),0,0,0,false);m.visible=false;return m})
 function furnish(w){
@@ -947,9 +981,38 @@ function nameplate(r,a,show){
 }
 const themes=[
  {fog:0xe9b98f,thick:.0068,sun:0xffdcb4,power:3.9,sky:.85,low:[.98,.80,.62],high:[.22,.50,.86],puffs:[1.2,1.14,1.06],halo:[.50,.34,.18],stars:0,skyline:0xffffff,dust:[.82,.60,.41],land:[1,1,1],beam:0,lamps:.3,wet:1,exposure:1.0,at:[-46,44,14],air:.55},
- {fog:0x33456b,thick:.0062,sun:0xb9ceff,power:3.6,sky:2.7,low:[.36,.42,.60],high:[.07,.11,.25],puffs:[.30,.36,.52],halo:[.22,.27,.40],stars:1,skyline:0x5b6c96,dust:[.55,.56,.66],land:[.95,.98,1.06],beam:1500,lamps:9,wet:1,exposure:1.3,at:[-34,46,4],air:1.1},
- {fog:0xc79868,thick:.0155,sun:0xffd9ae,power:2.7,sky:1.05,low:[.80,.61,.43],high:[.56,.44,.33],puffs:[.90,.72,.53],halo:[.34,.24,.13],stars:0,skyline:0xe6bd94,dust:[.80,.62,.44],land:[.98,1.0,.98],beam:120,lamps:5,wet:0,exposure:1.05,at:[-44,36,10],air:.6}
+ {fog:0x24334f,thick:.0066,sun:0xa8c2ff,power:2.5,sky:4.2,low:[.155,.205,.300],high:[.030,.045,.105],puffs:[.20,.25,.36],halo:[.62,.74,1.0],stars:1,skyline:0x253e74,dust:[.30,.33,.42],land:[.62,.80,1.10],beam:80,lamps:9,wet:1,exposure:1.4,at:[-36,42,-10],moon:[-13,20,-66],air:1.25},
+ {fog:0xc79868,thick:.0155,sun:0xffd9ae,power:2.7,sky:1.05,low:[.80,.61,.43],high:[.56,.44,.33],puffs:[.90,.72,.53],halo:[.34,.24,.13],stars:0,skyline:0xe6bd94,dust:[.80,.62,.44],land:[.98,1.0,.98],beam:28,lamps:5,wet:0,exposure:1.05,at:[-44,36,10],air:.6}
 ]
+// Light on the road from the other cars' lamps and everyone's tail lights: one strip per car, laid on the ground.
+const LONG=11,pools_=(()=>{
+ const g=new T.BufferGeometry(),n=5*LONG*3,at=new T.BufferAttribute(new Float32Array(n*3),3),q=new T.BufferAttribute(new Float32Array(n*4),4),index=[]
+ for(let c=0;c<5;c++)for(let j=0;j<LONG-1;j++)for(let i=0;i<2;i++){const k=c*LONG*3+j*3+i;index.push(k,k+1,k+3,k+1,k+4,k+3)}
+ g.setAttribute('position',at);g.setAttribute('q',q);g.setIndex(index);at.usage=q.usage=T.DynamicDrawUsage
+ const m=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,
+  vertexShader:'attribute vec4 q;varying vec4 k;varying float far;void main(){k=q;vec4 p=modelViewMatrix*vec4(position,1.);far=-p.z;gl_Position=projectionMatrix*p;}',
+  fragmentShader:'varying vec4 k;varying float far;void main(){float w=k.x,l=k.y,s=2.4+max(l,0.)*.30,f=exp(-w*w/(s*s)*2.2)*smoothstep(2.,8.,l)*smoothstep(31.,11.,l),b=exp(-w*w*.42)*exp(-(l+3.3)*(l+3.3)*.34);gl_FragColor=vec4((vec3(.40,.24,.11)*f*k.z+vec3(.065,.004,.002)*b*k.w)*exp(-far*far*.00006),1.);}'}))
+ m.frustumCulled=false;m.renderOrder=1;m.visible=false;scene.add(m);return {m,at,q}
+})()
+function shine(){
+ const {m,at,q}=pools_;m.visible=!!look.stars;if(!m.visible)return
+ for(let c=0;c<5;c++){
+  const a=cars[c],on=a&&!a.wreck&&!a.lift&&racerOf(a)?.root.visible?1:0,high=on?clamp(1-(a.y-hill(a.z)-.3)*.4,0,1):0
+  for(let j=0;j<LONG;j++){const l=-6.5+38*(j/(LONG-1))**1.5;for(let i=0;i<3;i++){
+   const k=c*LONG*3+j*3+i,w=(i-1)*(3.2+max(0,l)*.32);if(!on){at.setXYZ(k,0,-99,0);continue}
+   const z=a.z+l,x=clamp(a.x+w+l*sin(a.yaw),-13,13);at.setXYZ(k,road(z)+x,ground(x,z)+.06,-z);q.setXYZW(k,w,l,a===me?0:high,high)
+  }}
+ }
+ at.needsUpdate=q.needsUpdate=true
+}
+// The nearest gas flare really lights the ground. It borrows the explosion light while nothing is exploding.
+let torch=false,posing=false
+function torches(t){
+ if(!look.stars||flash.intensity>2)return
+ let best=null,far=52;for(const f of flares){const d=abs(f.z-me.z-24);if(d<far){far=d;best=f}}
+ if(!best)return
+ torch=true;flash.position.copy(best.at);flash.position.y-=2.5;flash.color.setHex(0xff7a2a);flash.distance=44;flash.intensity=62*(1-far/52)*(.86+.09*sin(t*17+best.z)+.05*sin(t*31))
+}
 let look=themes[0],scenic=-1,sunFrom=V(...look.at)
 const skies=[],pmrem=new T.PMREMGenerator(renderer),dome=new T.Scene(),domeSky=new T.Mesh(new T.SphereGeometry(50,24,16),sky.material);dome.add(domeSky)
 export function setTrack(n){
@@ -957,9 +1020,11 @@ export function setTrack(n){
  scenic=n;look=themes[n];track.open=n===1
  for(const id of [...chunks.keys()])scrap(id)
  scene.fog.color.set(look.fog);scene.fog.density=look.thick;renderer.setClearColor(look.fog)
- sunFrom.set(...look.at);sun.color.set(look.sun);sun.intensity=look.power;air.intensity=look.air;air.color.set(look.fog);air.groundColor.setRGB(.40,.17,.08)
- const u=sky.material.uniforms;for(const k of ['low','high','puffs','halo'])u[k].value.setRGB(...look[k],T.LinearSRGBColorSpace);u.stars.value=look.stars;u.sunAt.value.set(sunFrom.x,sunFrom.y,scenic===1?-46:sunFrom.z)
- horizon.material.color.set(look.skyline);smoke.material.uniforms.tint.value.setRGB(...look.dust,T.LinearSRGBColorSpace)
+ sunFrom.set(...look.at);sun.color.set(look.sun);sun.intensity=look.power;air.intensity=look.air;air.color.set(look.fog);air.groundColor.setRGB(...(look.stars?[.035,.045,.08]:[.40,.17,.08]))
+ const u=sky.material.uniforms;for(const k of ['low','high','puffs','halo'])u[k].value.setRGB(...look[k],T.LinearSRGBColorSpace);u.stars.value=look.stars;u.sunAt.value.set(...(look.moon||look.at))
+ // At night the colour is chosen so the foot of the far cliffs melts into the haze.
+ horizon.material.color.set(look.skyline)
+ nightfall.value=look.stars?.26:1;stormGrey.setRGB(...(look.stars?[.018,.022,.034]:[.075,.078,.09]),T.LinearSRGBColorSpace);smoke.material.uniforms.tint.value.setRGB(...look.dust,T.LinearSRGBColorSpace)
  water.uniforms.haze.value.set(look.fog);water.uniforms.thick.value=look.thick;water.uniforms.glint.value.set(look.sun).multiplyScalar(look.stars?.35:1);water.uniforms.mud.value.setRGB(...(look.stars?[.030,.034,.05]:[.15,.078,.042]),T.LinearSRGBColorSpace)
  sprayTone.setRGB(...(look.stars?[.42,.5,.68]:[.86,.72,.58]),T.LinearSRGBColorSpace)
  {const u=leafMesh.material.uniforms;u.lit.value.set(look.sun).multiplyScalar(look.stars?.55:1.35);u.haze.value.set(look.fog);u.thick.value=look.thick}
@@ -1134,6 +1199,7 @@ export function resetView(){
 const pivot=new T.Euler(),hub=V(),up3=V(),fwd3=V(),side3=V(),scale3=V(4.4,6.2,1)
 const follow=(from,to,k,dt)=>from==null?to:from+(to-from)*(1-exp(-k*dt))
 export function draw(t,dt,states,id,menu=false,w=null){
+ posing=menu;if(torch){torch=false;flash.intensity=0;flash.distance=34}
  cars=states;me=cars.find(a=>a.id===id)||cars[0]
  if(!me)return
  assign(cars);const z=me.z,heading=angle(z),cx=road(z)+me.x,step=max(dt,.008)
@@ -1251,7 +1317,7 @@ own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
   cam.lookAt(cx+(portrait?.35:1.5),me.y+(portrait?.55:.95),-z-.3)
   camFov=portrait?56:45
  }
- if(look.beam){const g=heading+me.yaw;beamLight.position.set(cx,me.y+2,-z-1.5);beamLight.target.position.set(cx+Math.tan(clamp(g,-1.2,1.2))*20,me.y+.4,-z-21)}
+ if(look.beam){const g=heading+me.yaw;beamLight.position.set(cx,me.y+2.3,-z);beamLight.target.position.set(cx+Math.tan(clamp(g,-1.2,1.2))*20,me.y+.75,-z-20)}
  // The lens shivers with what the wheels are really doing: smooth in the air, busy on rough ground.
  {rough=own.buzz||0;const k=(.003+.0065*rough)*quick*(seat?.6:1);if(k){cam.position.x+=k*sin(t*37);cam.position.y+=k*1.3*sin(t*53+1);cam.rotateZ(k*.10*sin(t*29))}}
  if(shake>.01){shake*=exp(-6*dt);cam.position.x+=rnd(.3)*shake;cam.position.y+=rnd(.22)*shake;cam.rotateZ(rnd(.022)*shake)}
@@ -1259,6 +1325,7 @@ own.root.visible&&=seat!==2;if(seat)own.dome.visible=false
  sky.position.copy(cam.position);horizon.position.copy(cam.position);horizon.position.y+=30
  sun.target.position.set(Math.round(cx),Math.round(camY),-Math.round(z)-(menu?0:19))
  sun.position.copy(sun.target.position).add(sunFrom)
+ shine();torches(t)
  present(t,dt)
 }
 // Half-float scene, quarter-size bloom, then filmic grade with speed blur in a single pass.
@@ -1323,7 +1390,7 @@ function finish_(t){
   smear.uniforms.m.value=pong.texture;smear.uniforms.px.value.set(0,4/H);blit(smear,ping)
  }
  renderer.setRenderTarget(glass);renderer.setClearColor(0,0);renderer.clear();if(drops.length)renderer.render(glassScene,flatCam);renderer.setClearColor(look.fog,1)
- const u=grade.uniforms;u.speed.value=blur;u.red.value=redness;u.lens.value=film;u.seat.value=cabin.g.visible?1:0;u.ev.value=look.exposure*(1-(look.stars?0:.16)*gloom)*(1+strike*.9);u.t.value=t%60;u.wide.value=min(1.6,cam.aspect);blit(grade,null)
+ const u=grade.uniforms;u.speed.value=blur;u.red.value=redness;u.lens.value=film;u.seat.value=cabin.g.visible?1:0;u.ev.value=look.exposure*(posing&&look.stars?1.45:1)*(1-(look.stars?0:.16)*gloom)*(1+strike*.9);u.t.value=t%60;u.wide.value=min(1.6,cam.aspect);blit(grade,null)
 }
 function resize(){
  cam.aspect=innerWidth/innerHeight
