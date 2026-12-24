@@ -102,7 +102,7 @@ export async function connect(invite,profile,emit){
   const expiry=setTimeout(()=>{if(!joined)c.close()},17000)
   c.on('open',()=>{
    c.last=performance.now()
-   if(!host){if(links.size){c.close();return}links.set(owner,c);send(c,{type:'join',profile,edition})}
+   if(!host){links.set(owner,c);send(c,{type:'join',profile,edition})}
   })
   c.on('data',m=>{
    if(!m||closed||typeof m!=='object')return
@@ -137,11 +137,7 @@ export async function connect(invite,profile,emit){
  // Callers who never say who they are may only hold a few places at the door.
  const door=new Set()
  peer.on('connection',c=>{if(!host||closed||!c.peer.startsWith(prefix)||door.size>7){c.close();return}door.add(c);c.on('close',()=>door.delete(c));attach(c,()=>door.delete(c))})
- peer.on('open',()=>{if(!connected){if(host)roster();else{
-  // Now and then a first call never gets going. Ring once more instead of making the player start over.
-  const dial=()=>attach(peer.connect(owner,{serialization:'json',reliable:true}));dial()
-  setTimeout(()=>{if(!closed&&!connected&&!links.size)dial()},9000)
- }}})
+ peer.on('open',()=>{if(!connected){if(host)roster();else attach(peer.connect(owner,{serialization:'json',reliable:true}))}})
  peer.on('error',e=>{
   if(!connected)return fail(e.type==='peer-unavailable'?'Room not found. Check the code.':'Matchmaking unavailable. Try another network.')
   if(!closed)deliver({type:'notice',message:'Connection interrupted. Check your network.'})
