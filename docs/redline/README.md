@@ -30,12 +30,12 @@ Perfect start: press and hold boost as the countdown shows 1.
 
 The game needs WebGL 2 and JavaScript modules. It has raced in Chrome 159 and Firefox 162 on Linux, and in
 WebKitGTK 2.52, which shares its engine with Safari but is not Safari. No phone, tablet, Mac or Windows
-machine has been tested yet. See `release-candidate-1.md` for exactly what was run.
+machine has been tested yet. See `release-candidate-2.md` for exactly what was run.
 
 ## Known limits
 
-- Friends connect directly, phone to phone. Some mobile networks block that, and there is no relay to fall
-  back on. The host must keep the page open; if the host leaves, the race ends.
+- Friends connect directly where they can. Otherwise a free shared relay passes the race on. Nobody promises that
+  relay stays up. The host must keep the page open; if the host leaves, the race ends.
 - A player who loses the connection for about 18 seconds or more is out of that race.
 - The host's phone decides the race. Guests cannot cheat it, but a host with a changed copy can.
 - The page uses the public PeerJS service to introduce players. Solo play does not need it.
