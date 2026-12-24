@@ -2,7 +2,7 @@
 the matchmaking address, and a hook on send() that can delay or hold messages. Needs: node broker.cjs"""
 from harness import *
 import json
-I="{secure:true,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}}"
+I="{secure:true,config:{iceServers}}"
 SWAP={'rooms.js':[(I,"{host:'127.0.0.1',port:9100,path:'/',secure:false,config:{iceServers:[]}}"),("<36000)c.send(m)","<36000)(window.__post||((c,m)=>c.send(m)))(c,m)")]}
 LIB="""window.now0=performance.now.bind(performance);window.SPEED=+(new URLSearchParams(location.search).get('x')||1);performance.now=()=>now0()*SPEED;
 window.errs=[];addEventListener('error',e=>errs.push(e.message));addEventListener('unhandledrejection',e=>errs.push('rejected '+e.reason));

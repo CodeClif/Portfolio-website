@@ -1,6 +1,6 @@
 """Two copies of the full game page, joined through the real menus and a real WebRTC link on this machine."""
 from harness import *
-I="{secure:true,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}}"
+I="{secure:true,config:{iceServers}}"
 SW={'rooms.js':[(I,"{host:'127.0.0.1',port:9100,path:'/',secure:false,config:{iceServers:[]}}")]}
 with sync_playwright() as p:
     s=serve();U=f'http://127.0.0.1:{s.server_port}/race/';b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=ARGS);T=lambda g,q:g.evaluate("q=>document.querySelector(q).click()",q);scr=lambda g:g.evaluate("__g.screen")

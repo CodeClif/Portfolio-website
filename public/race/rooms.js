@@ -7,6 +7,11 @@ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',prefix='clif-redline-v2-'
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('')
 export function valid(s){return s.length===8&&[...s].every(c=>alphabet.includes(c))}
 const clean=p=>({name:String(p?.name||'Driver').trim().slice(0,16)||'Driver',kit:loadout(p?.kit),car:carId(p?.car)})
+// Phones connect directly when their networks allow it. Many mobile networks do not, so there is a second
+// road: the free shared relay that comes with PeerJS. It passes on encrypted data and is used only when the
+// direct road fails. If it is down, direct connections work as before.
+export const iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']},
+ {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478','turn:eu-0.turn.peerjs.com:3478?transport=tcp'],username:'peerjs',credential:'peerjsp'}]
 let library
 export async function connect(invite,profile,emit){
  if(serverEndpoint)return (await import("./relay.js")).connectServer(serverEndpoint,invite,profile,emit)
@@ -16,7 +21,7 @@ export async function connect(invite,profile,emit){
  })
  await library
  const host=!invite,key=invite||code(),owner=prefix+key,id=host?owner:prefix+code()+code()
- const peer=new Peer(id,{secure:true,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}})
+ const peer=new Peer(id,{secure:true,config:{iceServers}})
  const links=new Map(),calls=new Map(),incoming=new Map(),audio=new Map()
  let players=[{id,...clean(profile)}],phase='lobby',closed=false,connected=false,stream=null,pending=false,silent=false
  let world,course=0;const hushed=new Set()
