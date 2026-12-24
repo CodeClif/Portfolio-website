@@ -1,1 +1,1 @@
-Test build of REDLINE from redline/rc3. Not the live game. Do not merge.
+Test build of REDLINE from redline/refine-ui. Not the live game. Do not merge.
