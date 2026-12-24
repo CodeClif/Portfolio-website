@@ -1,0 +1,36 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Redline phone check</title>
+<style>body{margin:0;padding:24px 20px 40px;font:16px/1.5 system-ui;background:#18100d;color:#fff4de;max-width:560px}h1{font-size:24px;margin:0 0 4px}p{margin:0 0 16px;color:#dbc9b7}
+li{list-style:none;padding:12px 0;border-top:1px solid #ffffff1f}ul{padding:0;margin:0 0 20px}b{display:block}small{color:#dbc9b7;font-size:14px}.ok b::before{content:"✓ ";color:#8fd18a}.bad b::before{content:"✕ ";color:#ff8a6b}.wait b::before{content:"… "}
+[hidden]{display:none!important}button,a.go{display:block;width:100%;box-sizing:border-box;min-height:50px;border:0;border-radius:12px;font:600 17px system-ui;background:#ffbf4e;color:#24150c;margin:0 0 10px;text-align:center;line-height:50px;text-decoration:none}a.go{background:#ffffff1a;color:#fff4de}</style>
+<h1>Redline phone check</h1><p>Takes about 15 seconds. Do it once on Wi-Fi and once on mobile data.</p><ul id=list></ul><button id=copy hidden>Send result</button><a class=go href="./index.html">Play</a>
+<script type=module>
+const $=q=>document.querySelector(q),wait=ms=>new Promise(r=>setTimeout(r,ms)),report=[]
+const row=(name)=>{const li=document.createElement('li');li.className='wait';const b=document.createElement('b'),s=document.createElement('small');b.textContent=name;li.append(b,s);$('#list').append(li);return (ok,title,note)=>{li.className=ok?'ok':'bad';b.textContent=title;s.textContent=note;report.push((ok?'OK  ':'NO  ')+title+(note?' - '+note:''))}}
+const build=await fetch('./index.html').then(r=>r.text()).then(t=>/name="build" content="(\w+)/.exec(t)?.[1]||'?',()=>'?')
+report.push('Redline '+build,navigator.userAgent,`screen ${innerWidth}x${innerHeight} at ${devicePixelRatio}, cores ${navigator.hardwareConcurrency||'?'}, memory ${navigator.deviceMemory||'?'} GB, link ${navigator.connection?.type||navigator.connection?.effectiveType||'?'}`)
+{const r=row('Graphics'),g=document.createElement('canvas').getContext('webgl2');if(!g)r(false,'This browser cannot draw the game','WebGL 2 is missing');else{const x=g.getExtension('WEBGL_debug_renderer_info');r(true,'Graphics work',g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER));g.getExtension('WEBGL_lose_context')?.loseContext()}}
+const meet=row('Finding friends'),road=row('Direct connection'),spare=row('Backup relay')
+let servers=[]
+try{const {connect,iceServers}=await import('./rooms.js');servers=iceServers;let ok,why='';const link=await connect('',{name:'Check'},m=>{if(m.type==='roster')ok=true;if(m.type==='error')why=m.message});for(let i=0;i<120&&!ok&&!why;i++)await wait(100);link.close();meet(!!ok,ok?'Rooms can be opened':'Rooms cannot be opened',ok?'':why||'No answer from the matchmaking service')}
+catch(e){meet(false,'Rooms cannot be opened',e.message)}
+// Asks two servers how this phone looks from outside. The same door both times means an easy network. Only the kind is kept; no address is shown or copied.
+async function look(config,ms){const pc=new RTCPeerConnection(config),found=[];pc.createDataChannel('x');pc.onicecandidate=e=>{const p=e.candidate?.candidate.split(' ');if(p)found.push({udp:p[2].toLowerCase()==='udp',ip:p[4],port:p[5],kind:p[7]})};await pc.setLocalDescription(await pc.createOffer());const t=performance.now();while(performance.now()-t<ms&&pc.iceGatheringState!=='complete')await wait(50);await wait(100);pc.close();return found}
+try{
+ const f=(await look({iceServers:[servers[0]]},7000)).filter(c=>c.udp&&c.kind==='srflx'),doors=new Map();for(const c of f)doors.set(c.ip,(doors.get(c.ip)||new Set()).add(c.port))
+ const v4=[...doors].filter(([ip])=>!ip.includes(':')),strict=v4.some(([,p])=>p.size>1)
+ if(!f.length)road(false,'Direct connection blocked','This network needs the relay')
+ else if(strict)road(false,'Strict network','Direct links usually fail here, so it needs the relay')
+ else road(true,'Easy network','Direct links work with other easy networks'+([...doors.keys()].some(ip=>ip.includes(':'))?', IPv6 available':''))
+}catch(e){road(false,'Could not test the network',e.message)}
+// Sends a message to itself through the relay and times the trip.
+try{
+ const config={iceServers:servers.slice(1),iceTransportPolicy:'relay'},a=new RTCPeerConnection(config),b=new RTCPeerConnection(config);let ping=0
+ a.onicecandidate=e=>e.candidate&&b.addIceCandidate(e.candidate).catch(()=>{});b.onicecandidate=e=>e.candidate&&a.addIceCandidate(e.candidate).catch(()=>{})
+ const c=a.createDataChannel('x');b.ondatachannel=e=>e.channel.onmessage=m=>e.channel.send(m.data);let sent;c.onopen=()=>{sent=performance.now();c.send('x')};c.onmessage=()=>ping=Math.max(1,performance.now()-sent)
+ await a.setLocalDescription(await a.createOffer());await b.setRemoteDescription(a.localDescription);await b.setLocalDescription(await b.createAnswer());await a.setRemoteDescription(b.localDescription)
+ for(let i=0;i<150&&!ping;i++)await wait(100);a.close();b.close()
+ spare(!!ping,ping?'Backup relay works':'Backup relay did not answer',ping?`${Math.round(ping)} ms round trip`:'Two strict networks cannot race each other')
+}catch(e){spare(false,'Backup relay did not answer',e.message)}
+report.push(new Date().toISOString().slice(0,16)+' UTC');const b=$('#copy');b.hidden=false;b.onclick=async()=>{const t=report.join('\n');try{if(navigator.share&&/iPhone|iPad|Android/.test(navigator.userAgent))await navigator.share({text:t});else{await navigator.clipboard.writeText(t);b.textContent='Copied'}}catch(e){if(e.name==='AbortError')return;const p=document.createElement('textarea');p.value=t;p.style.cssText='width:100%;height:200px;box-sizing:border-box';b.after(p);p.select()}}
+document.body.dataset.done='1';window.report=report
+</script>
