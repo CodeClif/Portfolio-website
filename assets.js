@@ -68,11 +68,14 @@ export async function load(onProgress){
  return kit=out
 }
 // 1 = full pack, 2 = also the 2K scans. One file at a time, so a race never stutters or loses its connection.
-let queue=Promise.resolve()
+let queue=Promise.resolve(),goal=0
 export function upgrade(level,onStep){
+ // The newest call decides. A slow machine that stepped down stops fetching pictures it will not show.
+ goal=level;if(!level)return queue
  return queue=queue.then(async()=>{
   for(let r=rank+1;r<=level;r++){
    const dir=r===2?'2k/':''
+   if(goal<r)return
    for(const [k,n] of Object.entries(names).sort((a,b)=>/road|cliffA|verge/.test(b[0])-/road|cliffA|verge/.test(a[0]))){
     if(!files[dir+n+'.webp'])continue
     const img=await picture(dir+n+'.webp'),t=kit[k];t.dispose();t.image=img;t.needsUpdate=true;onStep?.(k);await wait(220)

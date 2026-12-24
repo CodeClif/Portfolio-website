@@ -18,12 +18,29 @@ C.lights_pars_begin=a.slice(0,i)+`void getSpotLightInfo(const in SpotLight spotL
 }
 `+a.slice(j)
 C.lights_fragment_begin=C.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometryPosition, directLight );','getSpotLightInfo( spotLight, geometryPosition, directLight );directLight.color*=mix(.22,1.,smoothstep(.3,.9,dot(geometryNormal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz)));')}
+// Low and Least light the world the cheap way: plain diffuse light and one small highlight in place of full
+// physically based shading, four shadow samples in place of about sixteen, and noise read from a picture.
+{const C=T.ShaderChunk,swap=(k,a,b)=>{if(!C[k].includes(a))throw Error('three.js changed: '+k);C[k]=C[k].replace(a,b)}
+swap('lights_physical_pars_fragment','	reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',`	#ifdef LITE
+	if(material.roughness<.75)reflectedLight.directSpecular+=irradiance*material.specularColor*pow(saturate(dot(geometryNormal,normalize(directLight.direction+geometryViewDir))),mix(90.,10.,material.roughness))*.9;
+	#else
+	reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
+	#endif`)
+swap('lights_physical_pars_fragment','	vec3 singleScattering = vec3( 0.0 );\n	vec3 multiScattering','	#ifdef LITE\n	return;\n	#endif\n	vec3 singleScattering = vec3( 0.0 );\n	vec3 multiScattering')
+swap('normal_fragment_maps','#elif defined( USE_NORMALMAP_TANGENTSPACE )','#elif defined( USE_NORMALMAP_TANGENTSPACE ) && !defined( LITE )')
+swap('normal_fragment_begin','#if defined( USE_NORMALMAP_TANGENTSPACE )','#if defined( USE_NORMALMAP_TANGENTSPACE ) && !defined( LITE )')
+swap('shadowmap_pars_fragment','		#if defined( SHADOWMAP_TYPE_PCF )',`		#if defined( LITE )
+			vec2 q=shadowCoord.xy*shadowMapSize-.5,fq=fract(q),e=1./shadowMapSize,b=(floor(q)+.5)*e;
+			shadow=mix(mix(texture2DCompare(shadowMap,b,shadowCoord.z),texture2DCompare(shadowMap,b+vec2(e.x,0.),shadowCoord.z),fq.x),mix(texture2DCompare(shadowMap,b+vec2(0.,e.y),shadowCoord.z),texture2DCompare(shadowMap,b+e,shadowCoord.z),fq.x),fq.y);
+		#elif defined( SHADOWMAP_TYPE_PCF )`)}
 // Graphics levels. px caps the pixels drawn, not the screen size; Ultra follows the display itself.
 const levels={
- low:{march:7,px:5.2e5,dpr:1.25,samples:0,shadow:1024,every:2,far:150,bloom:false,grass:.22,plants:.5,leaves:22,spray:.5,rear:false,mirror:false,aniso:2,pack:0},
- medium:{march:11,px:9.5e5,dpr:2,samples:2,shadow:1024,every:1,far:200,bloom:true,grass:.55,plants:.8,leaves:50,spray:.8,rear:false,mirror:true,aniso:4,pack:1},
- high:{march:15,px:1.7e6,dpr:2.5,samples:4,shadow:2048,every:1,far:240,bloom:true,grass:1,plants:1,leaves:90,spray:1,rear:true,mirror:true,aniso:8,pack:1},
- ultra:{march:28,px:3.4e7,dpr:3,samples:4,shadow:4096,every:1,far:330,bloom:true,grass:1.8,plants:1.35,leaves:150,spray:1.35,rear:true,mirror:true,aniso:16,pack:2}
+ // Never offered by name: where Auto and Low go when even Low is too much.
+ least:{lite:true,rock:.5,march:4,px:2.5e5,dpr:1,samples:0,shadow:0,every:1,far:110,bloom:false,grass:0,plants:.3,leaves:6,spray:.25,rear:false,mirror:false,aniso:1,pack:0},
+ low:{lite:true,rock:.75,march:7,px:5.2e5,dpr:1.25,samples:0,shadow:1024,every:1,far:150,bloom:false,grass:.22,plants:.5,leaves:22,spray:.5,rear:false,mirror:false,aniso:1,pack:0},
+ medium:{rock:1,march:11,px:9.5e5,dpr:2,samples:2,shadow:1024,every:1,far:200,bloom:true,grass:.55,plants:.8,leaves:50,spray:.8,rear:false,mirror:true,aniso:4,pack:1},
+ high:{rock:1,march:15,px:1.7e6,dpr:2.5,samples:4,shadow:2048,every:1,far:240,bloom:true,grass:1,plants:1,leaves:90,spray:1,rear:true,mirror:true,aniso:8,pack:1},
+ ultra:{rock:1,march:28,px:3.4e7,dpr:3,samples:4,shadow:4096,every:1,far:330,bloom:true,grass:1.8,plants:1.35,leaves:150,spray:1.35,rear:true,mirror:true,aniso:16,pack:2}
 }
 let Q=levels.medium,level='medium',auto=true
 let seed=6093
@@ -100,14 +117,30 @@ const panel=new T.PlaneGeometry(1,1)
 
 const noiseGLSL=`
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+#ifdef LITE
+uniform sampler2D speckle;
+float vn(vec2 p){return texture2D(speckle,p/64.).r;}
+float fbm(vec2 p){return texture2D(speckle,p/64.).g;}
+#else
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
-float fbm(vec2 p){return vn(p)*.55+vn(p*2.13+7.)*.28+vn(p*4.7+3.)*.17;}`
+float fbm(vec2 p){return vn(p)*.55+vn(p*2.13+7.)*.28+vn(p*4.7+3.)*.17;}
+#endif
+`
+// The same noise baked once into a small repeating picture: plain in red, three layers in green.
+const speckle={value:(()=>{
+ const N=256,P=64,d=new Uint8Array(N*N*4),h=(x,y)=>{x=(x%P+P)%P;y=(y%P+P)%P;let a=x*123.34%1,b=y*456.21%1;const k=a*(a+45.32)+b*(b+45.32);a+=k;b+=k;return a*b%1}
+ const vn=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let f=x-i,g=y-j;f=f*f*(3-2*f);g=g*g*(3-2*g);return (h(i,j)*(1-f)+h(i+1,j)*f)*(1-g)+(h(i,j+1)*(1-f)+h(i+1,j+1)*f)*g}
+ for(let y=0,k=0;y<N;y++)for(let x=0;x<N;x++,k+=4){const u=x/N*P,v=y/N*P;d[k]=vn(u,v)*255;d[k+1]=(vn(u,v)*.55+vn(u*2+7,v*2+7)*.28+vn(u*5+3,v*5+3)*.17)*255;d[k+3]=255}
+ const m=new T.DataTexture(d,N,N);m.wrapS=m.wrapT=T.RepeatWrapping;m.magFilter=T.LinearFilter;m.minFilter=T.LinearMipmapLinearFilter;m.generateMipmaps=true;m.needsUpdate=true;return m
+})()}
+// Materials that change with the level.
+const priced=new Set(),price=m=>{m.defines??={};if(Q.lite)m.defines.LITE='';else delete m.defines.LITE;priced.add(m);return m}
 const land={value:new T.Color(1,1,1)},fine={value:1}
 // Every rock, scanned or sculpted, shares the same sandstone strata in world space.
 function stoneMaterial(map,normalMap,scale=1,o={}){
  const m=new T.MeshStandardMaterial({map,normalMap,roughness:.94,metalness:0,...o});m.normalScale.set(scale,scale)
  m.onBeforeCompile=s=>{
-  s.uniforms.land=land;s.uniforms.fine=fine
+  s.uniforms.land=land;s.uniforms.fine=fine;s.uniforms.speckle=speckle
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 wp;varying vec3 wn;').replace('#include <project_vertex>',`#include <project_vertex>
   vec4 w4=vec4(transformed,1.);mat3 nm=mat3(modelMatrix);
   #ifdef USE_INSTANCING
@@ -116,25 +149,38 @@ function stoneMaterial(map,normalMap,scale=1,o={}){
   wp=(modelMatrix*w4).xyz;wn=normalize(nm*objectNormal);`)
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 wp;varying vec3 wn;uniform vec3 land;uniform float fine;'+noiseGLSL).replace('#include <map_fragment>',`#include <map_fragment>
   float lum=dot(diffuseColor.rgb,vec3(.35,.5,.15));
+  #ifdef LITE
+  float warp=fbm(wp.xz*.055)*3.4+.25,y=wp.y+warp;
+  float b1=vn(vec2(y*.42,3.)),b2=vn(vec2(y*1.6,9.)),b3=.5;
+  #else
   float warp=fbm(wp.xz*.055)*3.4+fbm(wp.xz*.4)*.5,y=wp.y+warp;
   float b1=vn(vec2(y*.42,3.)),b2=vn(vec2(y*1.6,9.)),b3=vn(vec2(y*5.5,1.));
+  #endif
   vec3 band=mix(vec3(.34,.135,.075),vec3(.62,.315,.18),smoothstep(.25,.75,b1));
   band=mix(band,vec3(.70,.47,.31),smoothstep(.62,.86,b2)*.55);
   band=mix(band,vec3(.20,.065,.035),smoothstep(.70,.9,1.-b2)*.5);
   band*=.82+.32*b3;
   diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.5,.92,.68),band*(.18+lum*4.3),.78);
+  #ifndef LITE
   float stain=fbm(vec2((wp.x+wp.z)*.7,wp.y*.09));
   diffuseColor.rgb*=1.-.5*smoothstep(.48,.8,stain)*(1.-abs(wn.y));
+  #endif
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.35,.215),smoothstep(.6,.98,wn.y)*.5);
   // Whole districts of rock lean paler, redder or darker, so no two walls are the same stone.
+  #ifdef LITE
+  float zone=b1;
+  #else
   float zone=vn(wp.xz*.011+4.);
+  #endif
   diffuseColor.rgb*=mix(vec3(.80,.72,.70),vec3(1.16,1.10,1.02),smoothstep(.2,.8,zone));
+  #ifndef LITE
   if(fine>.5){diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.12,.80,.66),smoothstep(.55,.85,vn(wp.xz*.017+21.))*.55);
   float joint=vn(vec2((wp.x*.8+wp.z*.6)*1.25+warp*.5,wp.y*.10+7.));
   diffuseColor.rgb*=1.-.42*smoothstep(.76,.93,joint)*(1.-abs(wn.y));}
+  #endif
   diffuseColor.rgb*=land;`)
  }
- return m
+ return price(m)
 }
 const cliffs={}
 for(const k of ['cliffA','cliffB','boulderA','boulderB'])cliffs[k]=stoneMaterial(kit[k],kit[k+'N'],1.15)
@@ -142,31 +188,54 @@ cliffs.stone=cliffs.boulderB
 const sandstone=stoneMaterial(kit.rock,kit.rockN,1.5,{side:T.DoubleSide})
 // Road and verge: two scanned sands blended across the track, with worn wheel ruts.
 const soaked={value:0}
-const earth=new T.MeshStandardMaterial({map:kit.road,normalMap:kit.roadN,vertexColors:true,roughness:.96})
+const earth=price(new T.MeshStandardMaterial({map:kit.road,normalMap:kit.roadN,vertexColors:true,roughness:.96}))
 earth.normalScale.set(.9,.9)
 earth.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{verge:{value:kit.verge},vergeN:{value:kit.vergeN},land,soaked,fine})
+ Object.assign(s.uniforms,{verge:{value:kit.verge},vergeN:{value:kit.vergeN},land,soaked,fine,speckle})
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float damp;varying float vDamp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvDamp=damp;')
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D verge,vergeN;uniform vec3 land;uniform float soaked,fine;varying float vDamp;float edgeMix,rutMix,pool,relief,near_;'+noiseGLSL)
  .replace('#include <map_fragment>',`
-  vec2 u=vMapUv;float big=fbm(u*.07),mid=fbm(u*.45+11.);
+  vec2 u=vMapUv;
+  #ifdef LITE
+  float big=fbm(u*.07),mid=vn(u*.62+11.);
+  #else
+  float big=fbm(u*.07),mid=fbm(u*.45+11.);
+  #endif
   edgeMix=smoothstep(4.6,8.4,abs(u.x)+(mid-.5)*4.2);
   float wob=sin(u.y*.043)*1.1+sin(u.y*.017+2.)*1.3;
-  rutMix=0.;for(int i=0;i<3;i++){float c=wob*(i==0?1.:-.7)+float(i-1)*3.1;for(int k=-1;k<2;k+=2){float q=(u.x-c-float(k)*1.16)/.30;rutMix=max(rutMix,exp(-q*q)*(.55+.45*vn(vec2(float(i*3+k),u.y*.11))));}}
+  rutMix=0.;for(int i=0;i<3;i++){float c=wob*(i==0?1.:-.7)+float(i-1)*3.1;for(int k=-1;k<2;k+=2){float q=(u.x-c-float(k)*1.16)/.30;
+  #ifdef LITE
+  rutMix=max(rutMix,exp(-q*q)*(.62+.28*sin(u.y*.13+float(i*3+k)*2.1)));
+  #else
+  rutMix=max(rutMix,exp(-q*q)*(.55+.45*vn(vec2(float(i*3+k),u.y*.11))));
+  #endif
+  }}
   rutMix*=1.-edgeMix;
   near_=smoothstep(46.,10.,length(vViewPosition));
   // Potholes, rain channels running off the crown, and stones thrown to the outside of the ruts.
-  float pit=0.,gully=0.,stone=0.,sr=0.;if(fine>.5){
+  float pit=0.,gully=0.,stone=0.,sr=0.;
+  #ifndef LITE
+  if(fine>.5){
   pit=smoothstep(.70,.86,vn(u*vec2(.42,.23)+31.))*(1.-edgeMix)*(1.-rutMix);
   gully=smoothstep(.16,.02,abs(fbm(vec2(u.x*.5+u.y*.10,u.y*.16)+5.)-.5))*smoothstep(3.6,6.5,abs(u.x));
   vec2 sg=u*3.1,sc=floor(sg);sr=h21(sc+7.);vec2 so=fract(sg)-.5-(vec2(h21(sc),h21(sc+3.))-.5)*.5;
   stone=near_*step(.72-.30*edgeMix,sr)*smoothstep(.27,.10,length(so*vec2(1.,1.35))/(.35+sr*.75))*(1.-rutMix*.9)*smoothstep(1.2,4.4,abs(u.x)+(mid-.5)*3.);}
+  #endif
   relief=-rutMix*.075-pit*.085-gully*.07+stone*.035+(mid-.5)*.05*edgeMix;
+  #ifdef LITE
+  vec3 r=texture2D(map,u/6.1).rgb,g=texture2D(verge,u/8.4).rgb;
+  #else
   vec3 r=texture2D(map,u/4.6).rgb;r=mix(r,texture2D(map,u/13.7+.37).rgb,.4);
   vec3 g=texture2D(verge,u/6.3).rgb;g=mix(g,texture2D(verge,u/17.+.2).rgb,.35);
+  #endif
   r*=vec3(1.42,1.12,.88);g*=vec3(1.42,.96,.72);
   float tread=.5+.5*sin(u.y*17.+u.x*9.);
+  
+  #ifdef LITE
+  r*=1.-rutMix*(.36+.06*tread);
+  #else
   r*=1.-rutMix*(.36+.12*tread*vn(u*vec2(3.,.8)));
+  #endif
   r*=.80+.42*big;g*=.66+.6*big;
   vec3 col=mix(r,g,edgeMix);
   col=mix(col,col*vec3(.70,.55,.48),smoothstep(.55,.8,mid)*.4);
@@ -175,9 +244,11 @@ earth.onBeforeCompile=s=>{
   col=mix(col,col*vec3(.70,.63,.57),pool);col*=1.-.42*soaked;
   diffuseColor.rgb*=col*land;`)
  .replace('#include <normal_fragment_maps>',`
+  #ifndef LITE
   vec3 nA=texture2D(normalMap,vMapUv/4.6).xyz*2.-1.,nB=texture2D(vergeN,vMapUv/6.3).xyz*2.-1.;
   vec3 mN=mix(nA*vec3(1.1,1.1,1.),nB*vec3(1.5,1.5,1.),edgeMix);mN.xy*=1.-pool*.45;mN.xy*=normalScale;
   normal=normalize(tbn*normalize(mN));
+  #endif
   // Turn the relief into a slope, so low sun catches the lip of every rut and stone.
   {vec3 px=dFdx(vViewPosition),py=dFdy(vViewPosition);vec3 q1=cross(py,normal),q2=cross(normal,px);float dt_=dot(px,q1);vec3 gr=sign(dt_)*(dFdx(relief)*q1+dFdy(relief)*q2);normal=normalize(abs(dt_)*normal+gr*(.35+.65*near_));}`)
  .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(mix(roughness-rutMix*.12,.62,pool),.34,soaked*.8);')
@@ -214,14 +285,14 @@ function carMaterial(){
   paint=mix(paint,sandTint,dustV*.62);paint=mix(paint,vec3(.105,.052,.028),mudV*.92);dustV=max(dustV,mudV);
   paint*=1.-hurt*.38*(1.-cutLine);
   diffuseColor.rgb=paint;`)
-  .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n{float fz=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);reflectedLight.indirectSpecular+=getIBLRadiance(normalize(vViewPosition),normal,.06)*(.035+.5*fz)*vPar.z*(1.-rustV)*(1.-dustV*.8)*aoV;}')
+  .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n#ifdef USE_ENVMAP\n{float fz=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);reflectedLight.indirectSpecular+=getIBLRadiance(normalize(vViewPosition),normal,.06)*(.035+.5*fz)*vPar.z*(1.-rustV)*(1.-dustV*.8)*aoV;}\n#endif')
   .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(mix(mix(vPar.y+gr.g*.16*vPar.z,.92,rustV),.95,dustV*.75),.05,1.);')
-  .replace('#include <metalnessmap_fragment>','float metalnessFactor=vPar.x*(1.-rustV)*(1.-dustV*.7);')
+  .replace('#include <metalnessmap_fragment>','float metalnessFactor=vPar.x*(1.-rustV)*(1.-dustV*.7);\n#ifdef LITE\nmetalnessFactor*=.35;\n#endif')
   .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=pow(vTone.rgb,vec3(2.2))*(vPar.w>.9?3.2:vPar.w>.6?lamps:0.)*(1.-step(.52,hurt)*step(.12,op.x))*(1.-step(.80,hurt)*step(op.x,-.30));')
   .replace('#include <aomap_fragment>','float occ=mix(cab<.5?.55:.3,1.,aoV*aoV);if(cab<.5)reflectedLight.indirectDiffuse+=diffuseColor.rgb*.22;reflectedLight.indirectDiffuse*=occ;reflectedLight.indirectSpecular*=occ;reflectedLight.directDiffuse*=.55+.45*aoV;reflectedLight.directSpecular*=aoV;')
   .replace('#include <dithering_fragment>','#include <dithering_fragment>\ngl_FragColor.a=cab;')
  }
- return m
+ return price(m)
 }
 const steel=lit({vertexColors:true,roughness:.62,metalness:.55}),bodyMat=steel,grit=steel
 
@@ -367,10 +438,10 @@ const water=new T.ShaderMaterial({transparent:true,depthWrite:false,
 let ringAt=0
 const ripple=(x,z,force)=>rings[ringAt++%10].set(x,z,0,force)
 // One atlas of scanned desert plants on crossed cards, swaying with the wind.
-const breeze={value:0},brush=new T.MeshLambertMaterial({map:kit.plants,alphaTest:.42,side:T.DoubleSide,vertexColors:true})
+const breeze={value:0},brush=price(new T.MeshLambertMaterial({map:kit.plants,alphaTest:.42,side:T.DoubleSide,vertexColors:true}))
 brush.onBeforeCompile=s=>{s.uniforms.breeze=breeze;s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(-.25,1.,.2,0.)).xyz);').replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb*=1.9;');s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float breeze;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sway=fract(uv.y*2.);transformed.x+=sway*sway*.09*sin(breeze*2.3+position.x*.7+position.z*.5);')}
 const treeCards=[0,1,2,3].map(k=>{const g=new T.PlaneGeometry(1,1),u=g.attributes.uv,n=g.attributes.normal;for(let i=0;i<4;i++){u.setXY(i,(k%2+.004+u.getX(i)*.992)/2,1-(Math.floor(k/2)+1-(.004+u.getY(i)*.992))/2);n.setXYZ(i,0,1,0)};return g})
-const canopy=new T.MeshLambertMaterial({map:kit.trees,alphaTest:.45,side:T.DoubleSide,vertexColors:true})
+const canopy=price(new T.MeshLambertMaterial({map:kit.trees,alphaTest:.45,side:T.DoubleSide,vertexColors:true}))
 canopy.onBeforeCompile=s=>{s.uniforms.breeze=breeze;s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(-.35,1.,.35,0.)).xyz);').replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb*=1.55;');s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float breeze;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sway=fract(uv.y*2.-.001);transformed.x+=sway*sway*.22*sin(breeze*1.15+position.x*.3+position.z*.2);transformed.z+=sway*.10*sin(breeze*1.7+position.x);')}
 const canopyDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:kit.trees,alphaTest:.45,side:T.DoubleSide})
 // Grass is real geometry: tufts of tapered blades that lean with the wind and part around the cars.
@@ -381,7 +452,7 @@ const tuft=(()=>{const p=[],n=[],h=[],ix=[];let sd=5;const rn=()=>(sd=(sd*16807)
   p.push(ox+cos(a)*lean,ht,oz+sin(a)*lean);n.push(0,1,0);h.push(1);ix.push(i,i+1,i+2,i+1,i+3,i+2,i+2,i+3,i+4)
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('tip',new T.Float32BufferAttribute(h,1));g.setIndex(ix);return g})()
-const pushers=Array.from({length:5},()=>new T.Vector3(0,1e6,0)),turf=new T.MeshLambertMaterial({side:T.DoubleSide})
+const pushers=Array.from({length:5},()=>new T.Vector3(0,1e6,0)),turf=price(new T.MeshLambertMaterial({side:T.DoubleSide}))
 turf.onBeforeCompile=s=>{Object.assign(s.uniforms,{breeze,pushers:{value:pushers}})
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float tip;uniform float breeze;uniform vec3 pushers[5];varying float vTip;').replace('#include <project_vertex>',`
  vTip=tip;vec4 gw=modelMatrix*instanceMatrix*vec4(transformed,1.);float bend=tip*tip;
@@ -418,7 +489,7 @@ function flutter(t){
 }
 // Sculpted buttes: terraces, vertical joints and rubble skirts, finished with the scanned rock.
 function mesa(p,x,z,r,h,far){
- const sides=far?26:44,rows=far?20:38,k=random()*9,ph=random()*6,y0=base(z)-3.5,kind=(k*7.7)%1,slim=kind<.22?.62:1,taper=kind<.22?.30:kind>.72?.02:.12,skew=(ph/6-.5)*.5
+ const sides=Math.round((far?26:44)*Q.rock),rows=Math.round((far?20:38)*Q.rock),k=random()*9,ph=random()*6,y0=base(z)-3.5,kind=(k*7.7)%1,slim=kind<.22?.62:1,taper=kind<.22?.30:kind>.72?.02:.12,skew=(ph/6-.5)*.5
  const joints=Array.from({length:5},()=>[random()*2*PI,.05+random()*.1,.05+random()*.09]),steps=[0,.16+random()*.07,.42+random()*.1,.7+random()*.09,1.01]
  const g=surface(sides,rows,(i,j)=>{
   const u=j/rows,a=2*PI*i/sides
@@ -497,6 +568,7 @@ function stack(p,b,x,z){
 }
 const shared=new Set([panel,cube,lens,tuft,...Object.values(kit.models)])
 function scrap(id){
+ if(job?.id===id)job=null
  const {p}=chunks.get(id);chunks.delete(id);scene.remove(p)
  p.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry&&!shared.has(o.geometry))o.geometry.dispose()})
  const inside=o=>{while(o){if(o===p)return true;o=o.parent}return false}
@@ -504,29 +576,42 @@ function scrap(id){
   for(let i=list.length;i--;)if(inside(get(list[i])))list.splice(i,1)
 }
 // Build ahead and scrap behind, at most one of each per frame while driving.
-function stream(z,all){
+let job=null
+function stream(z,all,dt=.016){
  const first=Math.floor((z-105)/64),end=Math.floor(min(z+Q.far+108,finish+250)/64)
- for(let id=max(-1,first);id<=end;id++)if(!chunks.has(id)){section(id);if(!all)break}
+ if(all&&job)job=null
+ if(!job)for(let id=max(-1,first);id<=end;id++)if(!chunks.has(id)){job={id,run:section(id),seed:0};if(!all)break;while(!job.run.next().done);job=null}
+ // While driving, spend about a quarter of a frame on it and carry on in the next one.
+ if(job){const until=performance.now()+clamp(dt*250,3,40);if(job.seed)seed=job.seed;for(;;){if(job.run.next().done){job=null;break}if(performance.now()>until){job.seed=seed;break}}}
  for(const id of chunks.keys())if(id<first-1||id>end+2){scrap(id);if(!all)break}
+}
+// For Least: merge nearby corners of a scanned rock, which leaves about a fifth of its triangles.
+const merged={}
+function coarse(name,cells=13){
+ const g=kit.models[name];if(merged[name]?.from===g.index)return merged[name].g
+ g.computeBoundingBox();const b=g.boundingBox,s=b.getSize(V()),cell=Math.max(s.x,s.y,s.z)/cells,a=g.attributes.position,seen=new Map(),to=[],index=[]
+ for(let i=0;i<a.count;i++){const k=Math.round((a.getX(i)-b.min.x)/cell)+','+Math.round((a.getY(i)-b.min.y)/cell)+','+Math.round((a.getZ(i)-b.min.z)/cell);if(!seen.has(k))seen.set(k,i);to.push(seen.get(k))}
+ for(let i=0;i<g.index.count;i+=3){const x=to[g.index.getX(i)],y=to[g.index.getX(i+1)],z=to[g.index.getX(i+2)];if(x!==y&&y!==z&&x!==z)index.push(x,y,z)}
+ const o=new T.BufferGeometry();for(const [n,q] of Object.entries(g.attributes))o.setAttribute(n,q);o.setIndex(index);shared.add(o);merged[name]={g:o,from:g.index};return o
 }
 function scatter(p,name,list,cast=true){
  if(!list.length)return
- const m=new T.InstancedMesh(kit.models[name],cliffs[name],list.length),q=new T.Quaternion(),e=new T.Euler(),M=new T.Matrix4()
+ const m=new T.InstancedMesh(Q.shadow?kit.models[name]:coarse(name),cliffs[name],list.length),q=new T.Quaternion(),e=new T.Euler(),M=new T.Matrix4()
  list.forEach(([x,y,z,sx,sy,sz,ry,rx=0],i)=>m.setMatrixAt(i,M.compose(V(x,y,z),q.setFromEuler(e.set(rx,ry,0,'YXZ')),V(sx,sy,sz))))
  m.castShadow=cast;m.receiveShadow=true;m.frustumCulled=false;p.add(m)
 }
 const verge=(x,z)=>ground(x,z)-.05
-function section(id){
+function* section(id){
  seed=(id+79)*921+(track.open?77:0)+(track.wind?313:0)
  let start=id*64,p=group(),b=batch(),bush=batch(),wood=batch(),set={cliffA:[],cliffB:[],boulderA:[],boulderB:[],stone:[]}
  chunks.set(id,{start,p})
- const floor=surface(64,64,(i,j)=>{
-  const z=start+64-j,q=i-32,x=q*(abs(q)<=11?1:1+(abs(q)-11)*.105)
+ const wide=Q.shadow?64:40,floor=surface(wide,64,(i,j)=>{
+  const z=start+64-j,q=i/wide*64-32,x=q*(abs(q)<=11?1:1+(abs(q)-11)*.105)
   const light=(1-.10*clamp((abs(x)-7)/3,0,1)+.03*sin(z*.63+x))*(walled(z)?1-.34*clamp((abs(x)-7.6)/2.6,0,1):1)
   return [road(z)+x,ground(x,z)-.036+(abs(x)>12?.25*sin(x*.31+z*.17)+.2*sin(z*.23-x*.4):0),-z,x,z,light]
  })
  {const at=floor.attributes.uv,d=new Float32Array(at.count);for(let i=0;i<d.length;i++)d[i]=clamp((soak(at.getX(i),at.getY(i))+.75)/.75,0,1);floor.setAttribute('damp',new T.BufferAttribute(d,1))}
- mesh(p,floor,earth,0,0,0,false)
+ mesh(p,floor,earth,0,0,0,false);yield
  for(const q of ponds())if(q.z>=start&&q.z<start+64){
   const nx=26,nz=44,w=q.rx*1.35,l=q.rz*1.35,deep=new Float32Array((nx+1)*(nz+1))
   const g=surface(nx,nz,(i,j)=>{const x=q.x+(i/nx*2-1)*w,z=q.z+l-(j/nz)*2*l;deep[j*(nx+1)+i]=depth(x,z);return [road(z)+x,q.level,-z,x,z,1]})
@@ -534,6 +619,7 @@ function section(id){
  }
  for(let s of [-1,1]){
   for(let k=0;k<4;k++){
+   yield
    const z=start+16*k+random()*6,shut=walled(z),face=s<0?PI/2:-PI/2,dir=-angle(z)
    if(shut){
     // Scanned cliff faces shoulder to shoulder, a second tier behind, buttes above.
@@ -553,10 +639,12 @@ function section(id){
     set[random()<.5?'boulderA':'boulderB'].push([road(zz)+s*d,verge(s*d,zz)-.12*big,-zz,big*(.9+random()*.4),big*(.8+random()*.4),big,random()*6.3,(random()-.5)*.4])
    }
   }
+  yield
   for(let j=0;j<46*Q.plants;j++){
    const z=start+64*random(),d=9.6+random()**1.5*26,r=.05+random()**4*.42;if(d<11&&r>.16)continue
    set.stone.push([road(z)+s*d,verge(s*d,z)+.02,-z,r*1.2,r,r,random()*6.3,random()])
   }
+  yield
   for(let j=0;j<(walled(start+32)?14:30)*Q.plants;j++){
    const z=start+64*random(),d=9.3+random()**1.4*28,t=random(),k=t<.40?3+Math.floor(random()*2):t<.68?5:t<.95?Math.floor(random()*3):6+Math.floor(random()*2)
    if(k>5&&(d<13||walled(z)))continue
@@ -585,6 +673,7 @@ function section(id){
  let sign=mesh(p,panel,chevron,x,y+2.25,-z)
  sign.scale.set(4.5,1.77,1);sign.rotation.y=s>0?PI-.22:.22
  }
+ yield
   // Trees gather where there is water and thin out in the open.
  const wetHere=ponds().find(q=>q.z>start-20&&q.z<start+84)
  if(id>=0)for(let j=0;j<(track.wind?3:track.open?5:wetHere?13:8);j++){
@@ -594,7 +683,9 @@ function section(id){
  }
  {
   const n=Math.round((track.wind?700:walled(start+32)?650:1500)*Q.grass),m=new T.InstancedMesh(tuft,turf,n),M=new T.Matrix4(),q=new T.Quaternion(),up=V(0,1,0),c=new T.Color();let k=0
+  yield
   for(let tries=0;k<n&&tries<n*5;tries++){
+   if(tries%250===249)yield
    const z=start+64*random(),s=random()<.5?-1:1,shut=walled(z),d=8.5+random()**1.7*(shut?2.6:17),x=s*d
    const patch=.5+.28*sin(x*.33+z*.21)+.26*sin(z*.47-x*.6)+.2*sin(x*1.3+z*.9),damp=clamp((soak(x,z)+2.6)/2.6,0,1)
    if(random()>patch*patch*1.5+damp*.8||soak(x,z)>-.05)continue
@@ -604,9 +695,10 @@ function section(id){
   }
   m.count=k;m.castShadow=false;m.receiveShadow=true;m.frustumCulled=false;p.add(m);chunks.get(id).turf=m
  }
- for(const [name,list] of Object.entries(set))scatter(p,name,list,name!=='stone')
- b.build(p,grit)
+ for(const [name,list] of Object.entries(set)){yield;scatter(p,name,list,name!=='stone')}
+ yield;b.build(p,grit);yield
  const plants=bush.build(p,brush,true);plants.customDepthMaterial=plantDepth
+ yield
  const trees=wood.build(p,canopy,true);if(trees)trees.customDepthMaterial=canopyDepth
 }
 const plantDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:kit.plants,alphaTest:.42,side:T.DoubleSide})
@@ -654,6 +746,12 @@ function billows(m,flame){
  if(flame){m.blending=T.CustomBlending;m.blendSrc=T.OneFactor;m.blendDst=T.OneMinusSrcAlphaFactor;m.blendEquation=T.AddEquation}
 }
 let airX=0
+// Light from the whole sky. The cheap levels use two flat colours, one from above and one off the ground.
+function ambient(dim){
+ const on=!Q.lite;if(!on)scene.environment=null;else if(!scene.environment&&skies[scenic])scene.environment=skies[scenic].texture
+ scene.environmentIntensity=look.sky*(1-dim);air.intensity=on?look.air:look.air+look.fill*(1-dim);air.color.set(look.fog);if(!on)air.color.setRGB(...look.shade)
+ flash.visible=on;beamLight.visible=on||!!look.beam
+}
 // Smoke and dust have no light of their own, so they darken with the track.
 const nightfall={value:1}
 function pool(n,blending,o={}){
@@ -880,7 +978,7 @@ function weather(t,dt,w){
  gloom+=((near.length||me.storm>0?1:0)-gloom)*(1-exp(-dt*(near.length||me.storm>0?1.7:.55)));strike*=exp(-dt*7);if(strike<.25)bolt.visible=false
  if(abs(gloom-shown)>.004||gloom<.004&&shown){
   if(gloom<.004)gloom=0;shown=gloom;const u=sky.material.uniforms,g=gloom,mix3=(k,c)=>u[k].value.setRGB(...look[k].map((v,i)=>v*(1-g)+c[i]*g*(look.stars?[.20,.27,.42][i]:1)),T.LinearSRGBColorSpace)
-  mix3('low',[.40,.33,.27]);mix3('high',[.12,.12,.14]);mix3('puffs',[.24,.21,.20]);mix3('halo',[.05,.04,.03]);sun.intensity=look.power*(1-(look.stars?.35:.74)*g);scene.environmentIntensity=look.sky*(1-(look.stars?.12:.42)*g)
+  mix3('low',[.40,.33,.27]);mix3('high',[.12,.12,.14]);mix3('puffs',[.24,.21,.20]);mix3('halo',[.05,.04,.03]);sun.intensity=look.power*(1-(look.stars?.35:.74)*g);ambient((look.stars?.12:.42)*g)
   scene.fog.color.set(look.fog).lerp(look.stars?nightHaze:stormHaze,g*.8);water.uniforms.haze.value.copy(scene.fog.color);horizon.material.color.set(look.skyline).multiplyScalar(1-(look.stars?.45:.80)*g)
  }
  if(!near.length)flotsam.visible=false
@@ -980,9 +1078,9 @@ function nameplate(r,a,show){
  r.tag.material=plates.get(a.name);r.tag.visible=true
 }
 const themes=[
- {fog:0xe9b98f,thick:.0068,sun:0xffdcb4,power:3.9,sky:.85,low:[.98,.80,.62],high:[.22,.50,.86],puffs:[1.2,1.14,1.06],halo:[.50,.34,.18],stars:0,skyline:0xffffff,dust:[.82,.60,.41],land:[1,1,1],beam:0,lamps:.3,wet:1,exposure:1.0,at:[-46,44,14],air:.55},
- {fog:0x24334f,thick:.0066,sun:0xa8c2ff,power:2.5,sky:4.2,low:[.155,.205,.300],high:[.030,.045,.105],puffs:[.20,.25,.36],halo:[.62,.74,1.0],stars:1,skyline:0x253e74,dust:[.30,.33,.42],land:[.62,.80,1.10],beam:80,lamps:9,wet:1,exposure:1.4,at:[-36,42,-10],moon:[-13,20,-66],air:1.25},
- {fog:0xc79868,thick:.0155,sun:0xffd9ae,power:2.7,sky:1.05,low:[.80,.61,.43],high:[.56,.44,.33],puffs:[.90,.72,.53],halo:[.34,.24,.13],stars:0,skyline:0xe6bd94,dust:[.80,.62,.44],land:[.98,1.0,.98],beam:28,lamps:5,wet:0,exposure:1.05,at:[-44,36,10],air:.6}
+ {fog:0xe9b98f,fill:2.5,shade:[.62,.80,1.10],thick:.0068,sun:0xffdcb4,power:3.9,sky:.85,low:[.98,.80,.62],high:[.22,.50,.86],puffs:[1.2,1.14,1.06],halo:[.50,.34,.18],stars:0,skyline:0xffffff,dust:[.82,.60,.41],land:[1,1,1],beam:0,lamps:.3,wet:1,exposure:1.0,at:[-46,44,14],air:.55},
+ {fog:0x24334f,fill:1.6,shade:[.10,.15,.30],thick:.0066,sun:0xa8c2ff,power:2.5,sky:4.2,low:[.155,.205,.300],high:[.030,.045,.105],puffs:[.20,.25,.36],halo:[.62,.74,1.0],stars:1,skyline:0x253e74,dust:[.30,.33,.42],land:[.62,.80,1.10],beam:80,lamps:9,wet:1,exposure:1.4,at:[-36,42,-10],moon:[-13,20,-66],air:1.25},
+ {fog:0xc79868,fill:2.6,shade:[.95,.66,.40],thick:.0155,sun:0xffd9ae,power:2.7,sky:1.05,low:[.80,.61,.43],high:[.56,.44,.33],puffs:[.90,.72,.53],halo:[.34,.24,.13],stars:0,skyline:0xe6bd94,dust:[.80,.62,.44],land:[.98,1.0,.98],beam:28,lamps:5,wet:0,exposure:1.05,at:[-44,36,10],air:.6}
 ]
 // Light on the road from the other cars' lamps and everyone's tail lights: one strip per car, laid on the ground.
 const LONG=11,pools_=(()=>{
@@ -1029,7 +1127,7 @@ export function setTrack(n){
  sprayTone.setRGB(...(look.stars?[.42,.5,.68]:[.86,.72,.58]),T.LinearSRGBColorSpace)
  {const u=leafMesh.material.uniforms;u.lit.value.set(look.sun).multiplyScalar(look.stars?.55:1.35);u.haze.value.set(look.fog);u.thick.value=look.thick}
  land.value.setRGB(...look.land,T.LinearSRGBColorSpace);beamLight.intensity=look.beam;lamps.value=look.lamps
- scene.environment=(skies[n]??=pmrem.fromScene(dome,.02,1,100)).texture;scene.environmentIntensity=look.sky
+ scene.environment=(skies[n]??=pmrem.fromScene(dome,.02,1,100)).texture;ambient(0)
  const z=finish-2;arch.position.set(road(z),hill(z),-z);arch.rotation.y=-angle(z)
  stream(0,true)
 }
@@ -1203,16 +1301,17 @@ export function draw(t,dt,states,id,menu=false,w=null){
  cars=states;me=cars.find(a=>a.id===id)||cars[0]
  if(!me)return
  assign(cars);const z=me.z,heading=angle(z),cx=road(z)+me.x,step=max(dt,.008)
- stream(z)
+ stream(z,false,dt)
  for(const c of chunks.values()){
   c.p.visible=c.start>=z-(view===3?140:76)&&c.start<z+Q.far-10
   if(c.turf)c.turf.visible=c.start<z+(Q===levels.ultra?170:105)&&c.start>z-70
   // Only the stretch around the cars needs to cast shadows.
-  const near=c.start<z+42;if(c.near!==near){c.near=near;c.casters??=c.p.children.filter(o=>o.castShadow);for(const o of c.casters)o.castShadow=near}
+  const near=c.start<z+(Q.lite?2:42);if(c.near!==near&&c.start!==job?.id*64){c.near=near;c.casters??=c.p.children.filter(o=>o.castShadow);for(const o of c.casters)o.castShadow=near}
  }
  racers.forEach(r=>r.root.visible=r.contact.visible=false)
  for(let a of cars){
-  const r=racerOf(a),{root,body,wheels}=r,d=a.z,rise=max(0,a.y-ground(a.x,d))
+  const r=racerOf(a),{root,body,wheels}=r,plain=!Q.shadow&&a!==me;if(r.plain!==plain){r.plain=plain;const model=(k,n)=>plain?coarse(k,n):kit.models[k];r.shell.geometry=model('car'+r.model,30);for(const w of wheels)w.children[0].geometry=model(r.model?'wheelL':'wheel',15)}
+  const d=a.z,rise=max(0,a.y-ground(a.x,d))
   root.visible=d>z-(view===3?70:6.5)&&d<z+160
   // The suspension carries the real weight shift. The shell adds a little give in its own mounts.
   const side=clamp((a.vx-r.pvx)/step,-40,40),push=clamp((a.v-r.pv)/step,-40,30);r.pvx=a.vx;r.pv=a.v
@@ -1368,8 +1467,8 @@ renderer.info.autoReset=false
 function blit(m,to){quad.material=m;renderer.setRenderTarget(to);renderer.render(flatScene,flatCam)}
 function present(t,dt){
  // Drop resolution, never smoothness, when a device cannot keep up; on Auto, step down a level if that is not enough.
- const change=pace.tick(dt,auto,level==='low')
- if(change?.down){const to={ultra:'high',high:'medium',medium:'low'}[level];apply(to);told(to)}
+ const change=pace.tick(dt,auto||level==='low',level==='least')
+ if(change?.down){const to=below(change.down);apply(to);told(to)}
  else if(change)resize()
  finish_(t)
 }
@@ -1403,21 +1502,41 @@ function resize(){
 function guess(){
  const n=navigator,phone=/Android|iPhone|iPad|Mobile/i.test(n.userAgent)||n.maxTouchPoints>1&&/Mac/.test(n.platform),mem=n.deviceMemory||0,cores=n.hardwareConcurrency||4
  let gpu='';try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');gpu=String(g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER))}catch{}
- if(/swiftshader|llvmpipe|software/i.test(gpu))return 'low'
+ if(/swiftshader|llvmpipe|software|basic render/i.test(gpu))return 'least'
  if(phone)return /iPhone|iPad|Mac/.test(n.userAgent)?(cores<6&&!/iPad/.test(n.userAgent)?'medium':'high'):mem>=8?'high':mem>=4?'medium':'low'
- return /RTX|RX [5-9]\d{3}|Apple M|Arc/i.test(gpu)?'ultra':/Intel/i.test(gpu)||mem&&mem<8?'medium':'high'
+ return /RTX|RX [5-9]\d{3}|Apple M|Arc/i.test(gpu)?'ultra':mem&&mem<=4||cores<=2?'low':/Intel/i.test(gpu)||mem&&mem<8?'medium':'high'
 }
 const thrifty=()=>{const c=navigator.connection;return !!c&&(c.saveData||/2g|3g/.test(c.effectiveType||''))}
+// n levels down, but never past the last.
+const ladder=['ultra','high','medium','low','least'],below=n=>ladder[min(ladder.length-1,ladder.indexOf(level)+n)]
 function apply(name){
- level=name;Q=levels[name];pace.reset();fine.value=name==='low'?0:1
+ level=name;Q=levels[name];pace.reset();fine.value=Q.lite?0:1
+ for(const m of priced){price(m);m.needsUpdate=true}
+ ambient(0);sun.castShadow=Q.shadow>0
  full.samples=Q.samples;full.dispose();ping.dispose();if(!Q.bloom){renderer.setRenderTarget(ping);renderer.setClearColor(0,1);renderer.clear();renderer.setRenderTarget(null);renderer.setClearColor(look.fog)}
- sun.shadow.mapSize.set(Q.shadow,Q.shadow);sun.shadow.map?.dispose();sun.shadow.map=null
+ if(Q.shadow)sun.shadow.mapSize.set(Q.shadow,Q.shadow);sun.shadow.map?.dispose();sun.shadow.map=null
  for(const t of Object.values(kit))if(t.isTexture&&t.anisotropy!==Q.aniso){t.anisotropy=Q.aniso;t.needsUpdate=true}
  for(const id of [...chunks.keys()])scrap(id);resize();stream(me?me.z:0,true)
- if(Q.pack&&!(auto&&thrifty()))upgrade(Q.pack)
+ if(!trying)upgrade(auto&&thrifty()?0:Q.pack)
 }
 // 'auto' or a level name. Returns the level in use; the callback hears about automatic changes.
-export function setQuality(name,heard){if(heard)told=heard;auto=!levels[name];apply(auto?guess():name);return level}
+export function setQuality(name,heard){if(heard)told=heard;auto=!levels[name];trying=auto||name==='low';apply(auto?guess():name);if(me)fit();return level}
+// Time a few real frames before anyone has to drive through them, and step down until they come fast enough.
+// Reading one pixel back makes the graphics chip finish first, so this is its true speed.
+let trying=false
+export function fit(){
+ if(trying){
+  const gl=renderer.getContext(),px=new Uint8Array(4)
+  for(;;){
+   let best=1e9;for(let i=0;i<4;i++){const a=performance.now();count=0;finish_(0);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);const ms=performance.now()-a;if(i)best=min(best,ms);if(i&&best>400)break}
+   trial=best;if(best<24||level==='least')break
+   apply(below(best>150?2:1))
+  }
+  trying=false;upgrade(auto&&thrifty()?0:Q.pack)
+ }
+ return level
+}
+let trial=0
 export const quality=()=>level
 addEventListener('resize',()=>{pace.reset();resize()})
 setTrack(0)
@@ -1438,4 +1557,4 @@ export function warm(){
  resetView()
 }
 // Numbers for the optional diagnostics panel. Reading them costs nothing until somebody asks.
-export function vitals(){const r=racerOf(me),i=renderer.info;return {level,auto,scale:pace.scale,ms:pace.ms,locked:pace.locked,capped:pace.capped,w:W,h:H,calls:i.render.calls,tris:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries,lean:r?.lean||0,dive:r?.dive||0,buzz:r?.buzz||0}}
+export function vitals(){const r=racerOf(me),i=renderer.info;return {level,auto,trial,scale:pace.scale,ms:pace.ms,locked:pace.locked,capped:pace.capped,w:W,h:H,calls:i.render.calls,tris:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries,lean:r?.lean||0,dive:r?.dive||0,buzz:r?.buzz||0}}

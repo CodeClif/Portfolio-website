@@ -1,4 +1,4 @@
-import {draw,warm,resetView,setTrack,setView,views,setQuality,paced,rest,retry,vitals} from './scene.js'
+import {draw,warm,resetView,setTrack,setView,views,setQuality,paced,rest,retry,vitals,fit} from './scene.js'
 import {grid,loadout,garage,carId,gearbox,closed,stage,update,step,finish,newWorld,tracks,trackId,restore,settle,track,hill,G} from './physics.js'
 import {icons,itemNames,itemColours} from './icons.js'
 import * as sound from './audio.js'
@@ -210,11 +210,11 @@ let cameraView=0,wanted=['low','medium','high','ultra'].find(k=>k===read('graphi
 function turnCamera(d,to){cameraView=setView(to??cameraView+d);store('camera',cameraView);document.body.dataset.view=cameraView;if(screen==='race')toast(views[cameraView]);segments()}
 $('#view').onclick=()=>turnCamera(1)
 const mb=n=>(n/1048576).toFixed(n<1048576?1:0)+' MB'
-const names={auto:'Auto',low:'Low',medium:'Medium',high:'High',ultra:'Ultra'}
+const labels={least:'Low'},names={auto:'Auto',low:'Low',medium:'Medium',high:'High',ultra:'Ultra'}
 let using='medium'
 function segments(){
  $('#quality').replaceChildren(...Object.entries(names).map(([k,label])=>{const b=document.createElement('button');b.textContent=label;b.className=k===wanted?'on':'';b.onclick=()=>{wanted=k;store('graphics',k);using=setQuality(k);segments()};return b}))
- set('#qnote',wanted==='auto'?'Now on '+names[using]:({low:'Older phones, weak signal',medium:'Most phones',high:'Newer phones and laptops',ultra:'Gaming PCs, full screen resolution'})[wanted]+' · '+mb(packSize({low:0,medium:1,high:1,ultra:2}[wanted]))+' once')
+ set('#qnote',wanted==='auto'?'Now on '+(labels[using]||names[using]):({low:'Older phones, weak signal',medium:'Most phones',high:'Newer phones and laptops',ultra:'Gaming PCs, full screen resolution'})[wanted]+' · '+mb(packSize({low:0,medium:1,high:1,ultra:2}[wanted]))+' once')
  $('#cameras').replaceChildren(...views.map((v,i)=>{const b=document.createElement('button');b.textContent=v;b.className=i===cameraView?'on':'';b.onclick=()=>turnCamera(0,i);return b}))
 }
 let cameFrom='home'
@@ -389,5 +389,5 @@ using=setQuality(wanted,now=>{using=now;segments()});segments()
 const invite=new URLSearchParams(location.hash.slice(1)).get('join')
 show(invite?'multi':'home')
 if(invite){$('#code').value=invite.slice(0,8);status('You have an invite. Enter a name and tap Join. Drivers connect directly.')}
-draw(0,0,preview,'me',true);warm();draw(0,0,preview,'me',true);$('#boot').hidden=true
+draw(0,0,preview,'me',true);using=fit();segments();warm();draw(0,0,preview,'me',true);$('#boot').hidden=true
 requestAnimationFrame(frame)
