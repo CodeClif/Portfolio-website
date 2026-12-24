@@ -43,7 +43,12 @@ export function unlock(){
  if(ctx){if(ctx.state!=='running')ctx.resume().catch(()=>{});return}
  const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Context)return
  ctx=new Context({latencyHint:'interactive'});out=ctx.createGain();out.gain.value=muted?0:.9
- const limit=ctx.createDynamicsCompressor();limit.threshold.value=-13;limit.ratio.value=5;limit.attack.value=.004;limit.release.value=.16;const trim=ctx.createGain();trim.gain.value=.78;out.connect(limit);limit.connect(trim);trim.connect(ctx.destination)
+ const limit=ctx.createDynamicsCompressor();limit.threshold.value=-13;limit.ratio.value=5;limit.attack.value=.004;limit.release.value=.16;const trim=ctx.createGain();trim.gain.value=.78;out.connect(limit);limit.connect(trim)
+ // A ceiling for the instant a blast lands beside you. Below 0.85 it passes sound through unchanged; above
+ // that it bends the peak over instead of letting the speaker cut it off.
+ const down=ctx.createGain(),roof=ctx.createWaveShaper(),bend=new Float32Array(8193);down.gain.value=.25
+ for(let i=0;i<8193;i++){const x=(i-4096)/1024,a=Math.abs(x);bend[i]=a<.85?x:Math.sign(x)*(.85+.13*Math.tanh((a-.85)/.13))}
+ roof.curve=bend;trim.connect(down);down.connect(roof);roof.connect(ctx.destination)
  const sr=ctx.sampleRate;noise=ctx.createBuffer(1,sr*2,sr);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=random()*2-1
  // Dirt under the tyres: thousands of small stones, not a steady hiss.
  const gravel=ctx.createBuffer(1,sr*2,sr),q=gravel.getChannelData(0);let low=0
