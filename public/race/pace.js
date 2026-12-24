@@ -1,14 +1,14 @@
 // Decides how much picture a device can afford. No drawing in here, so it can be tested against
 // simulated phones: see redline-server/pace.test.mjs.
 // tick(dt, auto, cheapest) takes one frame's length and answers null, or what to change:
-// {size:true} the resolution scale moved, {down:true} drop one graphics level.
+// {size:true} the resolution scale moved, {down:n} drop n graphics levels.
 const FULL=50
 export function governor(){
  const times=new Float32Array(FULL),sorted=new Float32Array(FULL)
- let n=0,strikes=0,short=0,struggling=0,tried=0,calm=0,patience=6,climbed=false,relocks=0
+ let n=0,span=0,strikes=0,short=0,struggling=0,tried=0,calm=0,patience=6,climbed=false,relocks=0
  const g={scale:1,capped:false,locked:false,ms:0,lid:null,reset,fresh,tick,idle}
- const size={size:true},down={down:true,size:true}
- function reset(){n=strikes=short=struggling=tried=calm=0;patience=6;climbed=false;g.scale=1;if(g.locked)g.locked=g.capped=false}
+ const size={size:true},down={down:1,size:true},plunge={down:2,size:true}
+ function reset(){n=span=strikes=short=struggling=tried=calm=0;patience=6;climbed=false;g.scale=1;if(g.locked)g.locked=g.capped=false}
  // A phone that was hot or busy in the last race may have recovered. Try again, but not for ever.
  function fresh(){n=0;if(g.locked&&relocks<2){relocks++;g.locked=g.capped=false;g.scale=.7;struggling=1;return true}return false}
  // Frame gaps while nothing is being drawn tell what the screen itself allows.
@@ -19,12 +19,15 @@ export function governor(){
   const gap=wait/20;still=wait=0;g.lid=gap>30&&gap<37?true:gap<24?false:g.lid
  }
  function tick(dt,auto,cheapest){
-  if(!(dt>0&&dt<.2))return null
-  times[n++]=dt*1000;if(n<FULL)return null
-  n=0;sorted.set(times);sorted.sort()
+  // The main loop passes on at most .22 s, so a frame that slow is a real one. It is the machine that needs help most.
+  if(!(dt>0&&dt<.25))return null
+  times[n++]=dt*1000;span+=dt
+  // Fifty frames are nearly a second at full speed but most of a race at five a second. Judge sooner when slow.
+  if(n<FULL&&!(span>1.1&&n>4&&span/n>.036))return null
+  const got=n,part=got<FULL?sorted.subarray(0,got):sorted;n=span=0;part.set(times.subarray(0,got));part.sort()
   // One long hitch, from a file or a phone call, is not a slow graphics chip. Count it as usual.
-  const usual=sorted[FULL>>1];let sum=0;for(const x of sorted)sum+=x>usual*3.4?usual:x
-  const ms=g.ms=sum/FULL
+  const usual=part[got>>1];let sum=0;for(const x of part)sum+=x>usual*3.4?usual:x
+  const ms=g.ms=sum/got
   if(g.locked)return null
   // Low Power Mode caps a phone at 30 frames. The menu, which barely draws, shows whether that is so.
   // Without that hint, three cheaper pictures that come no faster give it away. One is not enough: a
@@ -36,8 +39,10 @@ export function governor(){
    if(!g.capped&&lid&&++tried>3){g.capped=true;tried=0;g.scale=1;return size}
    if(!lid)tried=0
   }
+  // Far too slow: shaving resolution would take half the race to help. Change the level now.
+  if(ms>(g.lid?52:42)&&auto&&!cheapest){strikes=0;g.scale=1;return ms>130?plunge:down}
   // As cheap as it gets and still short of 60: an even 30 feels better than a rate that wanders.
-  if(!g.capped&&g.scale<=.63&&(cheapest||!auto)&&ms>22&&ms<60){if(++struggling>2){g.locked=g.capped=true;struggling=0;g.scale=.8;return size}}else struggling=0
+  if(!g.capped&&g.scale<=.63&&(cheapest||!auto)&&ms>22&&ms<40){if(++struggling>2){g.locked=g.capped=true;struggling=0;g.scale=.8;return size}}else struggling=0
   // One frame in ten arriving late already reads as a stutter. Act on it if it lasts.
   short=!g.capped&&ms>17.9?short+1:0
   if(ms>(g.capped?38:19.5)||short>1){
