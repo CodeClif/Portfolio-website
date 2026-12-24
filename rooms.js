@@ -1,7 +1,7 @@
 const serverEndpoint=""
 // Raise this with every release that changes physics.js or the messages. Phones on different numbers
 // cannot share a race, so they are told instead of drifting apart.
-export const edition=2
+export const edition=3
 import {grid,step,update,loadout,carId,newWorld,snapshot,trackId,fingerprint} from './physics.js'
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',prefix='clif-redline-v2-'
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('')
