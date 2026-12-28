@@ -1,59 +1,89 @@
 ---
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const { article = false } = Astro.props;
 ---
-<div class="offline-reading" id="offlineReading" hidden>
-  <button type="button" id="offlineSave">Save site for offline reading</button>
-  <span id="offlineStatus" role="status"></span>
-</div>
+<span class:list={['offline-reading', article && 'offline-reading--article']} id="offlineReading" hidden>
+  <span class="offline-title"><span class="offline-dot" aria-hidden="true"></span>Offline, still learning.</span>
+  <span id="offlineStatus" class="offline-detail" role="status">Reading saved pages</span>
+</span>
 <script is:inline define:vars={{base}}>
   (() => {
     const panel = document.getElementById('offlineReading');
-    const button = document.getElementById('offlineSave');
     const label = document.getElementById('offlineStatus');
-    if (!panel || !('serviceWorker' in navigator)) return;
-    let worker, state, pageSavedAt, busy = false;
-    const date = value => new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
-    function show(message) {
-      label.textContent = message || (state ? `${navigator.onLine ? 'Saved' : 'Offline copy saved'} ${date(state.savedAt)} · ${state.pages} pages` : pageSavedAt ? 'This page saved '+date(pageSavedAt) : navigator.onLine ? 'Reading, images and CV · up to 5 MB. Games and audio excluded.' : 'You’re offline. Some visited pages may be saved.');
-      button.textContent = state ? 'Update offline copy' : 'Save site for offline reading';
-      button.disabled = busy || !navigator.onLine || !worker;
+    const tagline = panel?.closest('.hero-tagline');
+    const root = document.documentElement;
+    if (!panel || !label) return;
+    let worker, state, pageSavedAt, busy = false, timer;
+    const date = value => new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    function show() {
+      const offline = !navigator.onLine || root.hasAttribute('data-clif-saved-response');
+      root.toggleAttribute('data-clif-offline',offline);
+      panel.hidden = !offline;
+      if (tagline) {
+        if (offline) tagline.removeAttribute('aria-label');
+        else tagline.setAttribute('aria-label','Building things, learning out loud.');
+      }
+      if (offline) label.textContent = state ? `${state.pages} pages saved · ${date(state.savedAt)}`
+        : pageSavedAt ? 'Page saved · '+date(pageSavedAt)
+        : 'Only previously visited pages may be available';
     }
     function request(action, timeout) {
       return new Promise((resolve,reject) => {
+        if (!worker) {reject(Error('Unavailable'));return;}
         const channel = new MessageChannel();
-        const timer = setTimeout(() => {channel.port1.close();reject(Error('Timed out'));},timeout);
-        channel.port1.onmessage = event => {clearTimeout(timer);channel.port1.close();event.data?.ok ? resolve(event.data) : reject(Error('Unavailable'));};
+        const clock = setTimeout(() => {channel.port1.close();reject(Error('Timed out'));},timeout);
+        channel.port1.onmessage = event => {
+          clearTimeout(clock);channel.port1.close();
+          event.data?.ok ? resolve(event.data) : reject(Error('Unavailable'));
+        };
         worker.postMessage({reading:action,page:location.origin+location.pathname},[channel.port2]);
       });
     }
-    async function status() { try {const result=await request('status',5000);state=result.state;pageSavedAt=result.pageSavedAt;} catch {} if(!busy)show(); }
-    addEventListener('load', async () => {
+    async function status() {
+      try {const result=await request('status',5000);state=result.state;pageSavedAt=result.pageSavedAt;} catch {}
+      show();
+    }
+    function canSave() {
+      const connection = navigator.connection;
+      return navigator.onLine && !connection?.saveData && !/^(?:slow-)?2g$/.test(connection?.effectiveType || '');
+    }
+    function queueSave(delay=1200) {
+      clearTimeout(timer);
+      if (!worker || busy || !canSave()) return;
+      timer=setTimeout(async()=>{
+        if (!canSave() || busy) return;
+        busy=true;
+        try {const result=await request('auto',180000);state=result.state;pageSavedAt=result.pageSavedAt;}
+        catch {} finally {busy=false;show();}
+      },delay);
+    }
+    show();
+    addEventListener('online',()=>{root.removeAttribute('data-clif-saved-response');show();status();queueSave();});
+    addEventListener('offline',()=>{clearTimeout(timer);show();status();});
+    if (!('serviceWorker' in navigator)) return;
+    addEventListener('load',async()=>{
       try {
-        const registration = await navigator.serviceWorker.register(base+'sw.js',{scope:base});
-        worker = (await navigator.serviceWorker.ready).active || registration.active;
+        const registration=await navigator.serviceWorker.register(base+'sw.js',{scope:base});
+        worker=(await navigator.serviceWorker.ready).active || registration.active;
         if (!worker) return;
-        panel.hidden = false;
         await status();
-        setTimeout(()=>{if(!busy&&!state)status();},3000);
-      } catch {panel.hidden = false;show('Offline saving is unavailable in this browser.');}
+        queueSave();
+        if (!navigator.onLine) setTimeout(status,2000);
+      } catch {show();}
     });
-    addEventListener('online',status);
-    addEventListener('offline',()=>show());
-    navigator.serviceWorker.addEventListener('controllerchange',()=>{worker=navigator.serviceWorker.controller;if(worker)status();});
-    button.addEventListener('click',async()=>{
-      if (!worker || busy) return;
-      busy=true;show('Saving pages, images and the CV. Keep this tab open…');
-      try {state=(await request('save',180000)).state;if(!state)throw Error();show();}
-      catch {show(state?'Update failed. Your previous copy is still saved.':'Could not finish saving. Reconnect and try again.');}
-      finally {busy=false;button.disabled=!navigator.onLine;}
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      worker=navigator.serviceWorker.controller;
+      if(worker){status();queueSave();}
     });
   })();
 </script>
 <style>
-  .offline-reading{display:flex;flex-wrap:wrap;gap:.25rem .8rem;align-items:center;padding:.5rem 0;color:var(--muted,#666);font-size:.77rem;line-height:1.45}
-  .offline-reading[hidden]{display:none}
-  .offline-reading button{font:inherit;color:inherit;background:transparent;border:0;text-decoration:underline;text-underline-offset:.2em;padding:0;min-height:44px;text-align:left;cursor:pointer}
-  .offline-reading button:disabled{opacity:.75;cursor:default}
-  .offline-reading button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
-  @media print{.offline-reading{display:none}}
+  .offline-reading{grid-area:1/1;justify-self:center;display:flex;flex-direction:column;align-items:center;gap:.18rem;color:var(--text);white-space:normal;text-align:center;font-weight:400}
+  .offline-reading[hidden]{display:none!important}
+  .offline-title{display:inline-flex;gap:.48em;align-items:center;justify-content:center}
+  .offline-dot{width:.42em;height:.42em;display:inline-block;border:1px solid currentColor;border-radius:50%;flex:none;opacity:.8}
+  .offline-detail{color:var(--muted);font-size:.72rem;line-height:1.35;letter-spacing:.015em}
+  .offline-reading--article{align-items:flex-start;justify-content:center;text-align:left;margin-right:auto;font-size:.88rem}
+  :global(html[data-clif-offline] .hero-tagline-live){display:none!important}
+  @media print{.offline-reading{display:none!important}}
 </style>
