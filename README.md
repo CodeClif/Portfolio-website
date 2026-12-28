@@ -57,12 +57,9 @@ Without `W3NAME_KEY` the IPNS steps are skipped and the log prints an `ipfs://` 
 
 ## Offline reading
 
-Visited reading pages are cached when possible. The **Save site for offline
-reading** button downloads a verified snapshot of the homepage, topic pages,
+Visited reading pages are cached when possible. After a connected visit, the site automatically downloads a verified snapshot of the homepage, topic pages,
 all writing, project details, CV (including screenshots and PDF), and the
-local notes search. It is opt-in to avoid using mobile data unexpectedly;
-the build enforces a 5 MiB uncompressed limit. The status reports when the
-copy was saved, not when the content was authored. The first visit needs
+local notes search. Downloads run after the initial view, with a 5 MiB uncompressed limit, and are skipped in data-saving mode or on reported 2G connections. The online interface stays unchanged; the tagline switches to **Offline, still learning.** with the saved date only when disconnected. The status reports when the copy was saved, not when the content was authored. The first visit needs
 internet and a browser with service worker / cache support; the browser may
 discard local storage. Audio, games, live AI answers and external sites are
 not included. An incomplete refresh keeps the previous verified snapshot.

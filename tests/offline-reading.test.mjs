@@ -50,7 +50,7 @@ for (const prefix of [manifest.base]) {
       return new Response(bytes,{headers:{'content-type':url.endsWith('/')?'text/html':'application/octet-stream'}});
     }
     const self={registration:{scope},clients:{claim:async()=>{}},skipWaiting(){},addEventListener(name,callback){handlers[name]=callback;}};
-    const ctx=vm.createContext({self,caches,fetch:fetchMock,URL,Request,Response,crypto:webcrypto,Uint8Array,setTimeout,clearTimeout,Date,console});
+    const ctx=vm.createContext({self,caches,fetch:fetchMock,URL,Request,Response,Headers,crypto:webcrypto,Uint8Array,setTimeout,clearTimeout,Date,console});
     vm.runInContext(worker,ctx);
     return {ctx,all,caches,handlers, offline:value=>offline=value, corrupt:value=>corrupt=value,read:expression=>vm.runInContext(expression,ctx),navigate:async path=>{
       const wait=[];let promise;handlers.fetch({request:{url:new URL(path,scope).href,mode:'navigate',method:'GET',headers:new Headers()},waitUntil:p=>wait.push(p),respondWith:p=>promise=p});
@@ -62,12 +62,14 @@ for (const prefix of [manifest.base]) {
     // Install/first visit can retain article before a full opt-in.
     let r=await f.navigate('posts/notes-on-postgis/');assert.equal(r.status,200);
     assert.ok(await f.read('savedVisit(home.href+"posts/notes-on-postgis/")'));
-    const state=await f.read('saveReading()');assert.equal(state.pages,manifest.pages);assert.equal(state.bytes,manifest.bytes);
+    const state=await f.read('automaticReading()');assert.equal(state.pages,manifest.pages);assert.equal(state.bytes,manifest.bytes);
     const active=await f.read('readingState()');
+    const again=await f.read('automaticReading()');assert.equal(again.savedAt,state.savedAt);
+    await f.read('saveReading(false)');assert.equal((await f.read('readingState()')).name,active.name);
     f.corrupt(true);await assert.rejects(f.read('saveReading()'),/Build changed/);
     assert.equal((await f.read('readingState()')).name,active.name);
     f.offline(true);
-    r=await f.navigate('cv/');assert.match(await r.text(),/Curriculum Vitae/);
+    r=await f.navigate('cv/');assert.match(await r.text(),/<html data-clif-saved-response[^>]*>[\s\S]*Curriculum Vitae/);
     r=await f.navigate('posts/notes-on-postgis/');assert.match(await r.text(),/PostGIS/);
     r=await f.navigate('projects/pumply/');assert.match(await r.text(),/Pumply/);
     r=await f.navigate('never-saved/');assert.equal(r.status,503);assert.match(await r.text(),/This page isn’t saved yet/);

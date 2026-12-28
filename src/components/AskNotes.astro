@@ -32,6 +32,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     const question = input.value.trim();
     asking?.abort();
     if (question.length < 3) return;
+    if (!navigator.onLine) { reply.hidden = false; reply.textContent = 'Live AI is unavailable offline. You can still search my saved notes.'; return; }
     const mine = asking = new AbortController();
     const timer = setTimeout(() => mine.abort(), 25000);
     reply.hidden = false;
@@ -63,7 +64,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
       link.href = base + f.href;
       item.append(line('p', `“${f.quote}”`), link);
       return item;
-    }) : [line('li', 'No note matches. Press search to ask the AI.')]));
+    }) : [line('li', navigator.onLine ? 'No note matches. Press search to ask the AI.' : 'No matching saved notes.')]));
   }
 
   input.addEventListener('focus', () => load().catch(() => {}), { once: true });

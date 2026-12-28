@@ -40,7 +40,7 @@ async function savedVisit(page) {
   return stamp ? Number(await stamp.text()) : null;
 }
 let download;
-async function saveReading() {
+async function saveReading(force = true) {
   const response = await fetch(new URL('offline-reading.json', home), {cache:'no-store', credentials:'same-origin'});
   if (!response.ok || response.redirected) throw Error('Manifest unavailable');
   const manifest = await response.json();
@@ -53,6 +53,11 @@ async function saveReading() {
   });
   const total = manifest.files.reduce((n, entry) => n + entry.bytes, 0);
   if (total !== manifest.bytes || total > MAX_READING_BYTES || new Set(urls.map(x=>x.url)).size !== urls.length || !urls.some(x=>x.url===home.href)) throw Error('Invalid budget');
+  const previous = await readingState();
+  if (!force && previous && (previous.version === manifest.version || previous.name.startsWith(READING_PREFIX + manifest.version + ':'))) {
+    const state = await readingStatus();
+    if (state) return state;
+  }
   // Stage a separate, verified snapshot. A failed update never deletes the last good one.
   const name = READING_PREFIX + manifest.version + ':' + crypto.randomUUID();
   const cache = await caches.open(name);
@@ -65,12 +70,33 @@ async function saveReading() {
       if (bytes.byteLength !== entry.bytes || digest !== entry.sha256) throw Error('Build changed; retry');
       await cache.put(url, fetched);
     }
-    const state = {name, count:urls.length, savedAt:Date.now(), pages:manifest.pages, bytes:total};
+    const state = {name, version:manifest.version, count:urls.length, savedAt:Date.now(), pages:manifest.pages, bytes:total};
     await (await caches.open(READING_META)).put(pointer, new Response(JSON.stringify(state), {headers:{'content-type':'application/json'}}));
     // Only clean up snapshots from this exact scope after committing the new one.
   } catch (error) { await caches.delete(name); throw error; }
   for (const key of await caches.keys()) if (key.startsWith(READING_PREFIX) && key !== name) await caches.delete(key).catch(()=>{});
   return await readingStatus();
+}
+const autoAttempt = new URL('__reading_auto_attempt__',home).href;
+async function automaticReading() {
+  const meta = await caches.open(READING_META);
+  const saved = await readingStatus();
+  const last = await meta.match(autoAttempt);
+  const timestamp = last ? Number(await last.text()) : 0;
+  // One background check per hour with a good snapshot; retry a missing
+  // snapshot only once per ten minutes to avoid repeated mobile downloads.
+  if (timestamp && Date.now() - timestamp < (saved ? 60 : 10)*60*1000) return saved;
+  await meta.put(autoAttempt,new Response(String(Date.now())));
+  return saveReading(false);
+}
+async function savedReadingResponse(response) {
+  // navigator.onLine can stay true when a gateway or mobile connection is down.
+  // Mark only the served copy, not the stored HTML, so the UI can tell the truth.
+  if (!response.headers.get('content-type')?.includes('text/html')) return response;
+  const html = (await response.text()).replace(/<html(?=[\s>])/i,'<html data-clif-saved-response');
+  const headers = new Headers(response.headers);
+  for (const key of ['content-length','content-encoding','transfer-encoding','etag']) headers.delete(key);
+  return new Response(html,{status:response.status,headers});
 }
 function offlineFallback() {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clif Code · Offline</title><style>html{color-scheme:light dark;font:16px/1.6 system-ui}body{max-width:33em;margin:12vh auto;padding:0 20px}a{color:inherit}</style><main><p>CLIF CODE / OFFLINE</p><h1>This page isn’t saved yet.</h1><p>Reconnect to open it, or return to your saved reading.</p><p><a href="${home.pathname}">Home</a> · <a href="${home.pathname}notes/">Notes</a> · <a href="${home.pathname}cv/">CV</a></p><button onclick="location.reload()">Try again</button></main></html>`, {status:503,headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
@@ -142,11 +168,11 @@ async function keep(urls, page) {
 
 // the page asks for a link to be fetched as a finger lands on it
 self.addEventListener('message', (event) => {
-  if (event.data?.reading === 'status' || event.data?.reading === 'save') {
+  if (['status','save','auto'].includes(event.data?.reading)) {
     const port = event.ports[0];
     if (!port) return;
-    if (event.data.reading === 'save' && !download) download = saveReading().finally(() => {download = null;});
-    event.waitUntil((event.data.reading === 'save' ? download : readingStatus()).then(state => savedVisit(event.data.page).then(pageSavedAt => port.postMessage({ok:true,state,pageSavedAt})), () => port.postMessage({ok:false})));
+    if (event.data.reading !== 'status' && !download) download = (event.data.reading === 'auto' ? automaticReading() : saveReading()).finally(() => {download = null;});
+    event.waitUntil((event.data.reading === 'status' ? readingStatus() : download).then(state => savedVisit(event.data.page).then(pageSavedAt => port.postMessage({ok:true,state,pageSavedAt})), () => port.postMessage({ok:false})));
     return;
   }
   if (event.data?.keep && event.data.page?.startsWith(home.href)) {
@@ -176,8 +202,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const saved = await readingMatch(page) || await (await caches.open(PAGES)).match(page);
       if (!saved) return response.catch(offlineFallback);
-      const newest = response.then((arrived) => (arrived.ok ? arrived : saved), () => saved);
-      return Promise.race([newest, new Promise((resolve) => setTimeout(resolve, PATIENCE, saved))]);
+      const fallback = () => isReading(url) ? savedReadingResponse(saved.clone()) : saved;
+      const newest = response.then(arrived => arrived.ok ? arrived : fallback(), fallback);
+      let timer;
+      return Promise.race([newest, new Promise(resolve => {timer=setTimeout(()=>resolve(fallback()),PATIENCE);})]).finally(()=>clearTimeout(timer));
     })());
   } else if (url.pathname.endsWith('/notes-index.json')) {
     // the search text: saved copy first, refreshed behind it
