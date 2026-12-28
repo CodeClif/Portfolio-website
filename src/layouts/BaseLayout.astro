@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import OfflineReading from '../components/OfflineReading.astro';
 // Embedded as a data URI so the logo can never 404 against a stale IPFS gateway cache.
 import wordmark from '../assets/brand/clif-code-wordmark.webp?inline';
 
@@ -97,7 +98,9 @@ const nav = [
         </nav>
       </>
     )}
+    {Astro.url.pathname === url() && <OfflineReading />}
     <slot />
+    {Astro.url.pathname !== url() && <OfflineReading />}
     <footer class="footer">clifcode.eth · <a href={url('touch-grass')}>touch grass</a></footer>
   </main>
   )}
@@ -169,17 +172,17 @@ const nav = [
       addEventListener('load', () => navigator.serviceWorker.register(root + 'sw.js', { scope: root })
         .then(() => navigator.serviceWorker.ready)
         // the page they landed on loaded before the worker could see it, so save it too
-        .then((worker) => { if (!navigator.connection?.saveData) worker.active?.postMessage({ prefetch: location.origin + location.pathname }); })
+        .then((worker) => { if (navigator.onLine) worker.active?.postMessage({ prefetch: location.origin + location.pathname }); })
         .catch(() => {}));
       const warm = (event) => {
         const link = event.target.closest?.('a[href]');
-        if (link && link.origin === location.origin && !navigator.connection?.saveData) {
+        if (link && link.origin === location.origin && !navigator.connection?.saveData && !/\/(?:world|race|battle|tiny-planet|tiny-accra|touch-grass|dumsor)\//.test(link.pathname)) {
           navigator.serviceWorker.controller?.postMessage({ prefetch: link.href.split('#')[0] });
         }
       };
       // once the page is quiet, fetch the menu pages too, so a tap opens them at once
       addEventListener('load', () => setTimeout(() => navigator.serviceWorker.ready.then((worker) => {
-        if (navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')) return;
+        if (navigator.connection?.saveData || navigator.connection?.effectiveType !== '4g') return;
         document.querySelectorAll('.topic-nav a').forEach((a) => worker.active?.postMessage({ prefetch: a.href }));
       }), 2500));
       addEventListener('touchstart', warm, { passive: true });

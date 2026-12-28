@@ -1,0 +1,44 @@
+name: Offline reading browser QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - public/sw.js
+      - src/components/OfflineReading.astro
+      - src/layouts/BaseLayout.astro
+      - scripts/offline-reading.mjs
+      - tests/offline-reading*
+      - .github/workflows/offline-reading.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm install
+      - run: |
+          mkdir -p /tmp/clif-reading-test
+          DEPLOY_TARGET=ipfs SITE_URL=https://clifcode.eth.limo npx astro build
+          npm run test:offline-reading
+          mv dist /tmp/clif-reading-test/ipfs
+          npx astro build
+          npm run test:offline-reading
+          mv dist /tmp/clif-reading-test/Portfolio-website
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps ${{ matrix.browser }}
+      - run: python tests/offline-reading-browser.py /tmp/clif-reading-test/ipfs /tmp/clif-reading-test
+        env:
+          READING_BROWSER: ${{ matrix.browser }}

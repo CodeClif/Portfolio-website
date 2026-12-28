@@ -54,3 +54,21 @@ One-time IPNS setup:
 4. In the ENS app, set `clifcode.eth`'s content hash to the `ENS_CONTENT=ipns://…` value from that run's log.
 
 Without `W3NAME_KEY` the IPNS steps are skipped and the log prints an `ipfs://` content hash for a manual ENS update instead.
+
+## Offline reading
+
+Visited reading pages are cached when possible. The **Save site for offline
+reading** button downloads a verified snapshot of the homepage, topic pages,
+all writing, project details, CV (including screenshots and PDF), and the
+local notes search. It is opt-in to avoid using mobile data unexpectedly;
+the build enforces a 5 MiB uncompressed limit. The status reports when the
+copy was saved, not when the content was authored. The first visit needs
+internet and a browser with service worker / cache support; the browser may
+discard local storage. Audio, games, live AI answers and external sites are
+not included. An incomplete refresh keeps the previous verified snapshot.
+No account, tracking or server storage is involved.
+
+Both IPFS root and GitHub Pages repository-prefix builds are supported.
+`npm run test:offline-reading` verifies the generated manifest and simulated
+service-worker behavior. The Offline reading browser QA workflow checks
+actual service-worker behavior in Chromium and WebKit at phone width.
